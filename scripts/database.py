@@ -67,7 +67,7 @@ def start_databases() -> bool:
     return True
 
 
-def init_database() -> bool:
+def init_database(dev_mode: bool = False) -> bool:
     """Initialize database schema."""
     print_status("Initializing database...")
 
@@ -78,8 +78,8 @@ def init_database() -> bool:
         print_error(f"Backend directory not found: {backend_dir}")
         return False
 
-    # Wait for PostgreSQL only if docker is actively running
-    if check_docker():
+    # Wait for PostgreSQL only if not in dev mode and docker is actively running
+    if not dev_mode and os.environ.get("SUPERMON_DEV_MODE") != "1" and check_docker():
         max_retries = 5
         retries = 0
         while retries < max_retries:

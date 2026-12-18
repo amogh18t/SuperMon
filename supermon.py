@@ -94,33 +94,39 @@ def start_all():
     return True
 
 
-def start_dev():
-    """Start in fast Developer Mode (SQLite DB, zero Docker, instant startup)."""
-    print_status("Starting SuperMon in Developer Mode (SQLite, No Docker required)...")
-    
+def start_dev(with_mcp: bool = False):
+    """Start in fast Developer Mode (local backend + frontend + SQLite, zero Docker)."""
+    print_status("Starting SuperMon in Local Dev Mode (Backend + Frontend + SQLite, zero Docker)...")
+
+    os.environ["SUPERMON_DEV_MODE"] = "1"
+
     # Check environment variables
     check_env_file()
-    
+
+    # Ensure frontend dependencies are installed
+    if not setup_frontend_deps():
+        print_error("Failed to prepare frontend dependencies")
+        return False
+
     # Initialize SQLite database schema and seed initial data
-    init_database()
-    
-    # Start all 6 MCP servers
-    start_mcp_servers()
-    
+    init_database(dev_mode=True)
+
+    # Only start external MCP servers if explicitly requested
+    if with_mcp:
+        start_mcp_servers()
+
     # Start backend
-    if not start_backend():
+    if not start_backend(dev_mode=True):
         print_error("Failed to start backend")
         return False
-        
+
     # Start frontend
     if not start_frontend():
         print_error("Failed to start frontend")
         return False
-        
-    print_status("Waiting for services to start...")
-    time.sleep(2)
-    show_status()
-    print_success("SuperMon Developer Mode started successfully!")
+
+    show_status(dev_mode=not with_mcp)
+    print_success("SuperMon Local Dev Mode started successfully!")
     return True
 
 
@@ -179,8 +185,13 @@ def main():
             "setup", "test", "format", "lint", "quality"
         ],
         nargs="?",
-        default="start",
-        help="Command to execute"
+        default="dev",
+        help="Command to execute (default: dev)"
+    )
+    parser.add_argument(
+        "--with-mcp",
+        action="store_true",
+        help="Also start standalone MCP server processes in dev mode"
     )
     
     # Parse arguments
@@ -190,15 +201,15 @@ def main():
     if args.command == "start":
         start_all()
     elif args.command == "dev":
-        start_dev()
+        start_dev(with_mcp=args.with_mcp)
     elif args.command == "stop":
         stop_all_services()
     elif args.command == "restart":
         stop_all_services()
         time.sleep(2)
-        start_all()
+        start_dev(with_mcp=args.with_mcp)
     elif args.command == "status":
-        show_status()
+        show_status(dev_mode=True)
     elif args.command == "setup":
         setup_only()
     elif args.command == "test":

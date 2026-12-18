@@ -53,6 +53,10 @@ import {
   dispatchNotification,
   executeAgent,
   aiDecomposeProject,
+  createProject,
+  createUserStory,
+  updateUserStoryStatus,
+  convertActionItem,
 } from '@/lib/api';
 
 type NavTab = 'overview' | 'projects' | 'agents' | 'mcp' | 'comms';
@@ -227,6 +231,23 @@ export default function SuperMonWorkspace() {
     const targetProj = projects.find((p) => p.id === projectId);
     if (!targetProj) return;
 
+    const apiResult = await aiDecomposeProject(projectId);
+    if (apiResult?.project) {
+      setProjects((prev) =>
+        prev.map((p) => (p.id === projectId ? apiResult.project! : p))
+      );
+      pushTelemetry(
+        'Planning Agent',
+        apiResult.message || 'Synthesized new User Story via AI Decompose',
+        targetProj.name,
+        'project',
+        'success'
+      );
+      showToast(apiResult.message || `AI generated story in ${targetProj.name}`);
+      return;
+    }
+
+    // Offline simulation fallback
     const generatedStory: UserStory = {
       id: `US-${Math.floor(200 + Math.random() * 700)}`,
       epic_id: targetProj.epics[0]?.id || 'epic-auto',
@@ -258,13 +279,10 @@ export default function SuperMonWorkspace() {
       'success'
     );
     showToast(`AI generated ${generatedStory.id} in ${targetProj.name}`);
-
-    // Call backend decomposition endpoint
-    await aiDecomposeProject(projectId);
   };
 
   // Move Story across Kanban columns
-  const handleAdvanceStoryStatus = (storyId: string, nextStatus: UserStory['status']) => {
+  const handleAdvanceStoryStatus = async (storyId: string, nextStatus: UserStory['status']) => {
     setProjects((prev) =>
       prev.map((proj) => {
         if (proj.id !== selectedProject.id) return proj;
@@ -277,6 +295,7 @@ export default function SuperMonWorkspace() {
         return { ...proj, epics };
       })
     );
+    await updateUserStoryStatus(storyId, nextStatus);
     pushTelemetry(
       'Development Agent',
       `Transitioned ${storyId} to [${nextStatus}]`,
@@ -291,26 +310,43 @@ export default function SuperMonWorkspace() {
     const result = await pingMCPServer(serverId);
     setMcpServers((prev) =>
       prev.map((s) =>
-        s.id === serverId ? { ...s, latency: result.latency, last_sync: 'Just now' } : s
+        s.id === serverId
+          ? {
+              ...s,
+              status: result.status,
+              latency: result.latency,
+              detail: result.detail ?? s.detail,
+              last_sync: 'Just now',
+            }
+          : s
       )
     );
     const server = mcpServers.find((s) => s.id === serverId);
     if (server) {
+      const ok = result.status === 'Connected';
       pushTelemetry(
         server.name,
-        `Health check OK (${result.latency} RTT)`,
+        result.message || `Health check: ${result.status} (${result.latency})`,
         server.endpoint,
         'mcp',
-        'success'
+        ok ? 'success' : 'warning'
       );
-      showToast(`${server.name} healthy (${result.latency})`);
+      showToast(result.message || `${server.name}: ${result.status}`);
     }
   };
 
   // Convert Meeting Action Item to Agile User Story
-  const handleConvertActionItem = (meetingId: string, actionItemId: string, text: string) => {
+  const handleConvertActionItem = async (meetingId: string, actionItemId: string, text: string) => {
+    const meeting = meetings.find((m) => m.id === meetingId);
+    const apiConverted = await convertActionItem({
+      text,
+      project_id: selectedProject.raw_id,
+      meeting_id: meeting?.raw_id,
+      action_item_id: actionItemId,
+    });
+
     const newStory: UserStory = {
-      id: `US-${Math.floor(300 + Math.random() * 600)}`,
+      id: apiConverted?.story_id || `US-${Math.floor(300 + Math.random() * 600)}`,
       epic_id: selectedProject.epics[0]?.id || 'epic-101',
       title: text,
       description: 'Converted directly from Meeting Intelligence Action Item.',
@@ -321,18 +357,23 @@ export default function SuperMonWorkspace() {
       assigned_agent: 'Development Agent',
     };
 
-    setProjects((prev) =>
-      prev.map((p) =>
-        p.id === selectedProject.id
-          ? {
-              ...p,
-              epics: p.epics.map((e, i) =>
-                i === 0 ? { ...e, stories: [newStory, ...e.stories] } : e
-              ),
-            }
-          : p
-      )
-    );
+    if (apiConverted) {
+      const liveProjects = await fetchLiveProjects();
+      setProjects(liveProjects);
+    } else {
+      setProjects((prev) =>
+        prev.map((p) =>
+          p.id === selectedProject.id
+            ? {
+                ...p,
+                epics: p.epics.map((e, i) =>
+                  i === 0 ? { ...e, stories: [newStory, ...e.stories] } : e
+                ),
+              }
+            : p
+        )
+      );
+    }
 
     setMeetings((prev) =>
       prev.map((m) =>
@@ -358,19 +399,28 @@ export default function SuperMonWorkspace() {
   };
 
   // Create New Project
-  const handleCreateProject = (e: React.FormEvent) => {
+  const handleCreateProject = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newProjectName.trim()) return;
 
-    const created: Project = {
+    const projectName = newProjectName.trim();
+    const projectDesc =
+      newProjectDesc.trim() || 'Autonomous multi-agent software engineering initiative.';
+    const projectRepo = newProjectRepo.trim() || 'amogh18t/new-service';
+
+    const persisted = await createProject({
+      name: projectName,
+      description: projectDesc,
+      github_repo_url: projectRepo,
+    });
+
+    const created: Project = persisted || {
       id: `proj-${Date.now()}`,
-      name: newProjectName.trim(),
-      description:
-        newProjectDesc.trim() ||
-        'Autonomous multi-agent software engineering initiative.',
+      name: projectName,
+      description: projectDesc,
       status: 'Active',
       progress: 10,
-      github_repo: newProjectRepo.trim() || 'amogh18t/new-service',
+      github_repo: projectRepo,
       updated_at: 'Just now',
       epics: [
         {
@@ -409,17 +459,32 @@ export default function SuperMonWorkspace() {
   };
 
   // Create New User Story
-  const handleCreateStory = (e: React.FormEvent) => {
+  const handleCreateStory = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newStoryTitle.trim()) return;
 
-    const story: UserStory = {
+    const firstEpicId = selectedProject.epics[0]?.id || 'epic-101';
+    const rawEpicId = Number(firstEpicId.replace(/^epic-/, ''));
+    const points = Number(newStoryPoints) || 5;
+
+    const persistedStory =
+      Number.isFinite(rawEpicId) && rawEpicId > 0
+        ? await createUserStory({
+            epic_id: rawEpicId,
+            title: newStoryTitle.trim(),
+            priority: newStoryPriority,
+            points,
+            status: 'Ready',
+          })
+        : null;
+
+    const story: UserStory = persistedStory || {
       id: `US-${Math.floor(100 + Math.random() * 899)}`,
-      epic_id: selectedProject.epics[0]?.id || 'epic-101',
+      epic_id: firstEpicId,
       title: newStoryTitle.trim(),
       description: 'Created via Agile Workspace.',
       acceptance_criteria: ['Unit tests added', 'Code reviewed by Testing Agent'],
-      story_points: Number(newStoryPoints) || 5,
+      story_points: points,
       priority: newStoryPriority,
       status: 'Ready',
       assigned_agent: 'Development Agent',
@@ -449,25 +514,30 @@ export default function SuperMonWorkspace() {
     e.preventDefault();
     if (!commsMessage.trim()) return;
 
-    await dispatchNotification(commsChannel, commsTarget, commsMessage);
+    const result = await dispatchNotification(commsChannel, commsTarget, commsMessage);
 
     pushTelemetry(
       'Communication Agent',
-      `Dispatched ${commsChannel} notification: "${commsMessage.slice(0, 48)}..."`,
+      result.ok
+        ? `Dispatched ${commsChannel} notification: "${commsMessage.slice(0, 48)}..."`
+        : `${commsChannel} dispatch failed: ${result.message}`,
       commsTarget,
       'comms',
-      'success'
+      result.ok ? 'success' : 'warning'
     );
-    setCommsMessage('');
-    showToast(`Sent via ${commsChannel} MCP to ${commsTarget}`);
+    if (result.ok) {
+      setCommsMessage('');
+    }
+    showToast(result.message);
   };
 
   const allSelectedStories = selectedProject.epics.flatMap((e) => e.stories);
+  const connectedMCPCount = mcpServers.filter((m) => m.status === 'Connected').length;
 
   return (
     <div className="min-h-screen flex bg-slate-50 dark:bg-zinc-950 text-slate-900 dark:text-zinc-100 transition-colors">
       {/* LEFT NAVIGATION SIDEBAR */}
-      <aside className="w-64 shrink-0 border-r border-slate-200/80 dark:border-zinc-800/80 bg-white/90 dark:bg-zinc-900/60 backdrop-blur-md flex flex-col justify-between select-none">
+      <aside className="hidden md:flex w-64 shrink-0 border-r border-slate-200/80 dark:border-zinc-800/80 bg-white/90 dark:bg-zinc-900/60 backdrop-blur-md flex-col justify-between select-none">
         <div>
           {/* Brand Header */}
           <div className="h-16 px-5 flex items-center justify-between border-b border-slate-200/80 dark:border-zinc-800/80">
@@ -517,8 +587,13 @@ export default function SuperMonWorkspace() {
                 icon: FolderKanban,
                 badge: `${allSelectedStories.length}`,
               },
-              { id: 'agents', label: 'Agent Studio', icon: Bot, badge: '5' },
-              { id: 'mcp', label: 'MCP Server Hub', icon: Server, badge: '6/6' },
+              { id: 'agents', label: 'Agent Studio', icon: Bot, badge: `${agents.length}` },
+              {
+                id: 'mcp',
+                label: 'MCP Server Hub',
+                icon: Server,
+                badge: `${connectedMCPCount}/${mcpServers.length}`,
+              },
               {
                 id: 'comms',
                 label: 'Comms & Meetings',
@@ -580,7 +655,7 @@ export default function SuperMonWorkspace() {
               </span>
             </div>
             <p className="text-[11px] text-slate-500 dark:text-zinc-400 mt-1">
-              6 MCP Bridges Ready • 0 Queue Lag
+              {connectedMCPCount} / {mcpServers.length} Bridges Live • Local SQLite
             </p>
           </div>
 
@@ -655,6 +730,31 @@ export default function SuperMonWorkspace() {
             </button>
           </div>
         </header>
+
+        {/* MOBILE TAB BAR (< md) */}
+        <div className="md:hidden flex items-center gap-1.5 px-4 py-2 border-b border-slate-200/80 dark:border-zinc-800/80 bg-white/80 dark:bg-zinc-900/60 overflow-x-auto">
+          {(
+            [
+              { id: 'overview', label: 'Overview' },
+              { id: 'projects', label: 'Projects' },
+              { id: 'agents', label: 'Agents' },
+              { id: 'mcp', label: `MCP (${connectedMCPCount}/${mcpServers.length})` },
+              { id: 'comms', label: 'Comms' },
+            ] as const
+          ).map((tab) => (
+            <button
+              key={tab.id}
+              onClick={() => setActiveTab(tab.id)}
+              className={`px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-colors ${
+                activeTab === tab.id
+                  ? 'bg-indigo-600 text-white'
+                  : 'text-slate-600 dark:text-zinc-400 hover:bg-slate-100 dark:hover:bg-zinc-800'
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
 
         {/* WORKSPACE BODY */}
         <main className="flex-1 p-6 space-y-6 max-w-[1600px] w-full mx-auto">
@@ -1359,7 +1459,7 @@ export default function SuperMonWorkspace() {
 
       {/* TOAST NOTIFICATION */}
       {toast && (
-        <div className="fixed bottom-5 right-5 z-50 flex items-center gap-2.5 px-4 py-3 rounded-xl bg-slate-900 text-white dark:bg-zinc-100 dark:text-zinc-900 shadow-xl border border-slate-800 text-xs font-medium animate-bounce">
+        <div className="fixed bottom-5 right-5 z-50 flex items-center gap-2.5 px-4 py-3 rounded-xl bg-slate-900 text-white dark:bg-zinc-100 dark:text-zinc-900 shadow-xl border border-slate-800 dark:border-zinc-300 text-xs font-medium transition-all">
           <Sparkles className="w-4 h-4 text-amber-400 shrink-0" />
           {toast}
         </div>

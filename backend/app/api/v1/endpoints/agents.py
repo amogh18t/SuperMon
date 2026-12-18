@@ -95,78 +95,79 @@ AGENT_TASKS_STORE = [
 ]
 
 
+AGENTS_STATE = [
+    {
+        "id": "requirements_agent",
+        "name": "Requirements Agent",
+        "role": "PRD Extraction & Stakeholder Alignment",
+        "status": "Online",
+        "current_task": "Synthesizing Notion specs for SuperMon Core v2.4",
+        "completed_tasks": 142,
+        "avg_latency": "1.2s",
+        "success_rate": 99.2,
+        "tools": ["notion_mcp", "slack_mcp", "postgresql_mcp"],
+        "initialized": True,
+    },
+    {
+        "id": "planning_agent",
+        "name": "Planning Agent",
+        "role": "Epic Breakdown, DAG Scheduling & Estimation",
+        "status": "Busy",
+        "current_task": "Decomposing Epic-102 into atomic User Stories",
+        "completed_tasks": 118,
+        "avg_latency": "1.8s",
+        "success_rate": 98.4,
+        "tools": ["postgresql_mcp", "github_mcp", "notion_mcp"],
+        "initialized": True,
+    },
+    {
+        "id": "development_agent",
+        "name": "Development Agent",
+        "role": "Code Synthesis, Refactoring & GitHub PRs",
+        "status": "Busy",
+        "current_task": "Opening PR #48: Redis MCP connection pooling",
+        "completed_tasks": 319,
+        "avg_latency": "3.4s",
+        "success_rate": 96.8,
+        "tools": ["github_mcp", "postgresql_mcp", "redis_mcp"],
+        "initialized": True,
+    },
+    {
+        "id": "testing_agent",
+        "name": "Testing Agent",
+        "role": "Pytest Generation, QA Validation & Security Audit",
+        "status": "Online",
+        "current_task": "Running integration suite on US-103 branch",
+        "completed_tasks": 276,
+        "avg_latency": "2.1s",
+        "success_rate": 99.6,
+        "tools": ["github_mcp", "postgresql_mcp", "redis_mcp"],
+        "initialized": True,
+    },
+    {
+        "id": "communication_agent",
+        "name": "Communication Agent",
+        "role": "Standup Digests, Slack/WhatsApp Alerts & Minutes",
+        "status": "Online",
+        "current_task": "Broadcasting daily sprint velocity to #eng-supermon",
+        "completed_tasks": 410,
+        "avg_latency": "0.8s",
+        "success_rate": 99.9,
+        "tools": ["slack_mcp", "whatsapp_mcp", "notion_mcp"],
+        "initialized": True,
+    },
+]
+
+
 @router.get("/status")
 async def get_agent_status(agent_manager: AgentManager = Depends(get_agent_manager)):
     """Get the live status and telemetry of all 5 SDLC agents."""
-    agents_info = [
-        {
-            "id": "requirements_agent",
-            "name": "Requirements Agent",
-            "role": "PRD Extraction & Stakeholder Alignment",
-            "status": "Online",
-            "current_task": "Synthesizing Notion specs for SuperMon Core v2.4",
-            "completed_tasks": 142,
-            "avg_latency": "1.2s",
-            "success_rate": 99.2,
-            "tools": ["notion_mcp", "slack_mcp", "postgresql_mcp"],
-            "initialized": True,
-        },
-        {
-            "id": "planning_agent",
-            "name": "Planning Agent",
-            "role": "Epic Breakdown, DAG Scheduling & Estimation",
-            "status": "Busy",
-            "current_task": "Decomposing Epic-102 into atomic User Stories",
-            "completed_tasks": 118,
-            "avg_latency": "1.8s",
-            "success_rate": 98.4,
-            "tools": ["postgresql_mcp", "github_mcp", "notion_mcp"],
-            "initialized": True,
-        },
-        {
-            "id": "development_agent",
-            "name": "Development Agent",
-            "role": "Code Synthesis, Refactoring & GitHub PRs",
-            "status": "Busy",
-            "current_task": "Opening PR #48: Redis MCP connection pooling",
-            "completed_tasks": 319,
-            "avg_latency": "3.4s",
-            "success_rate": 96.8,
-            "tools": ["github_mcp", "postgresql_mcp", "redis_mcp"],
-            "initialized": True,
-        },
-        {
-            "id": "testing_agent",
-            "name": "Testing Agent",
-            "role": "Pytest Generation, QA Validation & Security Audit",
-            "status": "Online",
-            "current_task": "Running integration suite on US-103 branch",
-            "completed_tasks": 276,
-            "avg_latency": "2.1s",
-            "success_rate": 99.6,
-            "tools": ["github_mcp", "postgresql_mcp", "redis_mcp"],
-            "initialized": True,
-        },
-        {
-            "id": "communication_agent",
-            "name": "Communication Agent",
-            "role": "Standup Digests, Slack/WhatsApp Alerts & Minutes",
-            "status": "Online",
-            "current_task": "Broadcasting daily sprint velocity to #eng-supermon",
-            "completed_tasks": 410,
-            "avg_latency": "0.8s",
-            "success_rate": 99.9,
-            "tools": ["slack_mcp", "whatsapp_mcp", "notion_mcp"],
-            "initialized": True,
-        },
-    ]
-
     return {
-        "agents": agents_info,
+        "agents": AGENTS_STATE,
         "total_active": len(
-            [a for a in agents_info if a["status"] in ("Online", "Busy")]
+            [a for a in AGENTS_STATE if a["status"] in ("Online", "Busy")]
         ),
-        "total_count": len(agents_info),
+        "total_count": len(AGENTS_STATE),
         "manager_initialized": getattr(agent_manager, "is_initialized", True),
     }
 
@@ -176,6 +177,16 @@ async def execute_agent(
     req: AgentExecutionRequest, agent_manager: AgentManager = Depends(get_agent_manager)
 ):
     """Trigger an execution run for a specific agent."""
+    for ag in AGENTS_STATE:
+        if ag["id"] == req.agent_id:
+            ag["completed_tasks"] += 1
+            ag["status"] = "Online"
+            ag["current_task"] = (
+                req.prompt
+                or f"Completed run on {req.project_id or 'active project'} • Synced locally"
+            )
+            break
+
     new_task = {
         "id": f"task_{len(AGENT_TASKS_STORE) + 1}",
         "agent_type": req.agent_id.replace("_agent", ""),
@@ -190,7 +201,7 @@ async def execute_agent(
         "result": {
             "status": "success",
             "message": f"Successfully executed {req.agent_id}",
-            "artifacts_synced": ["PostgreSQL", "Notion MCP", "Redis MCP"],
+            "artifacts_synced": ["SQLite DB", "Local Agent Runtime"],
         },
         "error": None,
     }
@@ -203,12 +214,14 @@ async def execute_agent(
     }
 
 
+@router.get("", response_model=List[AgentTask], include_in_schema=False)
 @router.get("/", response_model=List[AgentTask])
 async def read_agent_tasks(skip: int = 0, limit: int = 100):
     """Get all agent tasks"""
     return AGENT_TASKS_STORE[skip : skip + limit]
 
 
+@router.post("", response_model=AgentTask, status_code=status.HTTP_201_CREATED, include_in_schema=False)
 @router.post("/", response_model=AgentTask, status_code=status.HTTP_201_CREATED)
 async def create_agent_task(task: AgentTaskCreate):
     """Create a new agent task"""

@@ -40,10 +40,11 @@ class AgentTask:
 
 
 class AgentManager:
-    def __init__(self):
+    def __init__(self, mcp_manager: Optional[MCPManager] = None):
         self.agents: Dict[AgentType, Any] = {}
         self.tasks: Dict[str, AgentTask] = {}
-        self.mcp_manager: Optional[MCPManager] = None
+        self.mcp_manager: Optional[MCPManager] = mcp_manager
+        self.owns_mcp_manager = mcp_manager is None
         self.is_initialized = False
 
     async def initialize(self):
@@ -53,9 +54,12 @@ class AgentManager:
 
         logger.info("🤖 Initializing Agent Manager...")
 
-        # Initialize MCP Manager
-        self.mcp_manager = MCPManager()
-        await self.mcp_manager.initialize()
+        # Initialize MCP Manager only if not provided by caller
+        if self.mcp_manager is None:
+            self.mcp_manager = MCPManager()
+            self.owns_mcp_manager = True
+        if not self.mcp_manager.is_initialized:
+            await self.mcp_manager.initialize()
 
         # Initialize specialized agents
         self.agents[AgentType.REQUIREMENTS] = RequirementsAgent(self.mcp_manager)
@@ -80,7 +84,7 @@ class AgentManager:
             await agent.cleanup()
             logger.info(f"✅ Cleaned up {agent_type.value} agent")
 
-        if self.mcp_manager:
+        if self.mcp_manager and self.owns_mcp_manager:
             await self.mcp_manager.cleanup()
 
         self.is_initialized = False

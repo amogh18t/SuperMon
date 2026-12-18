@@ -127,6 +127,7 @@ def _format_project_hierarchy(project: Project) -> Dict[str, Any]:
     }
 
 
+@router.post("", response_model=ProjectResponse, status_code=status.HTTP_201_CREATED, include_in_schema=False)
 @router.post("/", response_model=ProjectResponse, status_code=status.HTTP_201_CREATED)
 async def create_project(
     project_data: ProjectCreate,
@@ -140,6 +141,7 @@ async def create_project(
             description=project_data.description,
             status=ProjectStatus.PLANNING,
             priority=project_data.priority,
+            github_repo_url=project_data.github_repo_url,
             start_date=datetime.utcnow(),
             budget=project_data.budget,
             team_size=project_data.team_size,
@@ -247,8 +249,12 @@ async def decompose_project_stories(
         "Autonomous Cache Invalidation via Redis Pub/Sub",
         "Dynamic Model Context Token Balancer Hook",
         "Automated GitHub Milestone Synchronizer",
+        "End-to-End Regression Suite & Contract Validator",
+        "Self-Healing Webhook Retry & Dead-Letter Queue",
     ]
-    picked_title = random.choice(story_titles)
+    existing_titles = {s.title for s in target_epic.user_stories}
+    available_titles = [t for t in story_titles if t not in existing_titles]
+    picked_title = random.choice(available_titles or story_titles)
 
     new_story = UserStory(
         epic_id=target_epic.id,
@@ -272,6 +278,7 @@ async def decompose_project_stories(
     }
 
 
+@router.get("", response_model=List[ProjectResponse], include_in_schema=False)
 @router.get("/", response_model=List[ProjectResponse])
 async def get_projects(
     status_filter: Optional[ProjectStatus] = None,

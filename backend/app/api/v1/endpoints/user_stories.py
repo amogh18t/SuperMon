@@ -43,6 +43,7 @@ class UserStory(UserStoryBase):
         from_attributes = True
 
 
+@router.get("", response_model=List[UserStory], include_in_schema=False)
 @router.get("/", response_model=List[UserStory])
 async def read_user_stories(
     epic_id: Optional[int] = None,
@@ -82,16 +83,46 @@ async def read_user_stories(
     return result
 
 
+def _map_frontend_status(status_str: Optional[str]) -> UserStoryStatus:
+    """Map frontend Kanban column names to UserStoryStatus enum."""
+    status_map = {
+        "backlog": UserStoryStatus.TODO,
+        "ready": UserStoryStatus.TODO,
+        "todo": UserStoryStatus.TODO,
+        "in progress": UserStoryStatus.IN_PROGRESS,
+        "in_progress": UserStoryStatus.IN_PROGRESS,
+        "testing": UserStoryStatus.REVIEW,
+        "review": UserStoryStatus.REVIEW,
+        "done": UserStoryStatus.DONE,
+    }
+    if not status_str:
+        return UserStoryStatus.TODO
+    return status_map.get(status_str.strip().lower(), UserStoryStatus.TODO)
+
+
+def _map_priority(priority_str: Optional[str]) -> Priority:
+    """Map priority label string to Priority enum."""
+    if not priority_str:
+        return Priority.HIGH
+    try:
+        return Priority(priority_str.strip().lower())
+    except ValueError:
+        return Priority.HIGH
+
+
+@router.post("", response_model=UserStory, status_code=status.HTTP_201_CREATED, include_in_schema=False)
 @router.post("/", response_model=UserStory, status_code=status.HTTP_201_CREATED)
 async def create_user_story(user_story: UserStoryCreate, db: Session = Depends(get_db)):
     """Create a new user story in the database."""
     try:
+        mapped_status = _map_frontend_status(user_story.status)
+        mapped_priority = _map_priority(user_story.priority)
         new_story = UserStoryModel(
             epic_id=user_story.epic_id,
             title=user_story.title,
             description=user_story.description,
-            status=UserStoryStatus.TODO,
-            priority=Priority.HIGH,
+            status=mapped_status,
+            priority=mapped_priority,
             story_points=user_story.points or 5,
             acceptance_criteria={"items": user_story.acceptance_criteria or []},
         )
@@ -105,8 +136,8 @@ async def create_user_story(user_story: UserStoryCreate, db: Session = Depends(g
             title=new_story.title,
             description=new_story.description or "",
             acceptance_criteria=user_story.acceptance_criteria or [],
-            priority="High",
-            status="Ready",
+            priority=mapped_priority.value.capitalize(),
+            status=user_story.status or "Ready",
             points=new_story.story_points,
         )
     except Exception as e:
@@ -129,17 +160,10 @@ async def update_user_story(
         story.description = story_update.description
     if story_update.points is not None:
         story.story_points = story_update.points
+    if story_update.priority is not None:
+        story.priority = _map_priority(story_update.priority)
     if story_update.status is not None:
-        status_map = {
-            "backlog": UserStoryStatus.TODO,
-            "ready": UserStoryStatus.TODO,
-            "in progress": UserStoryStatus.IN_PROGRESS,
-            "testing": UserStoryStatus.REVIEW,
-            "done": UserStoryStatus.DONE,
-        }
-        mapped = status_map.get(
-            story_update.status.lower(), UserStoryStatus.IN_PROGRESS
-        )
+        mapped = _map_frontend_status(story_update.status)
         story.status = mapped
         if mapped == UserStoryStatus.DONE:
             story.completed_at = datetime.utcnow()

@@ -6,8 +6,8 @@ COMMAND="${1:-start}"
 
 case "$COMMAND" in
     start|"")
-        echo -e "\033[0;34m[DEV MODE]\033[0m Starting SuperMon with SQLite (No Docker required)..."
-        python3 "$DIR/supermon.py" dev
+        echo -e "\033[0;34m[DEV MODE]\033[0m Starting SuperMon locally (Backend + Frontend + SQLite, No Docker/MCP)..."
+        python3 "$DIR/supermon.py" dev "${@:2}"
         ;;
     stop)
         "$DIR/stop_all.sh"

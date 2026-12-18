@@ -1,4 +1,5 @@
 import logging
+import os
 from contextlib import asynccontextmanager
 from typing import List, Optional
 
@@ -14,14 +15,6 @@ from app.services.agent_manager import AgentManager
 from app.services.mcp_manager import MCPManager
 
 logger = logging.getLogger(__name__)
-
-# Ensure tables and seed data exist
-try:
-    Base.metadata.create_all(bind=engine)
-    with SessionLocal() as db:
-        seed_initial_data(db)
-except Exception:
-    pass
 
 
 @asynccontextmanager
@@ -46,8 +39,8 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         print(f"⚠️ MCP Manager init warning: {e}")
 
-    # Initialize Agent Manager
-    app.state.agent_manager = AgentManager()
+    # Initialize Agent Manager (sharing the initialized MCP Manager)
+    app.state.agent_manager = AgentManager(mcp_manager=app.state.mcp_manager)
     try:
         await app.state.agent_manager.initialize()
     except Exception as e:
@@ -99,13 +92,16 @@ app.include_router(api_router, prefix="/api/v1")
 @app.get("/api/v1/health")
 async def health_check():
     conn_info = get_connection_info()
+    dev_mode = settings.SUPERMON_DEV_MODE or os.environ.get("SUPERMON_DEV_MODE") == "1"
     return {
         "status": "healthy",
         "service": "SuperMon SDLC Automation Platform",
         "version": "2.4.0",
+        "dev_mode": dev_mode,
         "connectivity": conn_info,
         "mcp_mesh": {
             "servers": ["github", "notion", "postgresql", "redis", "slack", "whatsapp"],
+            "mode": "local_simulated" if dev_mode else "external",
             "status": "active",
         },
     }

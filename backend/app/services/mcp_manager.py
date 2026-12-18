@@ -1,6 +1,7 @@
 import asyncio
 import json
 import logging
+import os
 from datetime import datetime
 from typing import Any, Dict, List, Optional
 
@@ -31,17 +32,29 @@ class MCPManager:
         self.session: Optional[aiohttp.ClientSession] = None
 
     async def initialize(self):
-        """Initialize MCP connections"""
+        """Initialize MCP connections (fast simulated mode in local dev)."""
         if self.is_initialized:
             return
 
         logger.info("🔗 Initializing MCP Manager...")
 
-        # Create HTTP session
-        self.session = aiohttp.ClientSession()
+        if settings.SUPERMON_DEV_MODE or os.environ.get("SUPERMON_DEV_MODE") == "1":
+            now = datetime.now()
+            for service_name, endpoint in self.endpoints.items():
+                self.connections[service_name] = {
+                    "endpoint": endpoint,
+                    "status": "simulated",
+                    "last_check": now,
+                }
+            self.is_initialized = True
+            logger.info("⚡ Dev mode: MCP Manager running with built-in local simulation")
+            return
 
-        # Test connections to all MCP servers
-        for service_name, endpoint in self.endpoints.items():
+        # Create HTTP session with short timeout for probing local MCP servers
+        timeout = aiohttp.ClientTimeout(total=1.0)
+        self.session = aiohttp.ClientSession(timeout=timeout)
+
+        async def _probe(service_name: str, endpoint: str) -> None:
             try:
                 async with self.session.get(f"{endpoint}/health") as response:
                     if response.status == 200:
@@ -66,6 +79,10 @@ class MCPManager:
                     "error": str(e),
                 }
                 logger.warning(f"⚠️ {service_name} MCP connection error: {e}")
+
+        await asyncio.gather(
+            *(_probe(name, ep) for name, ep in self.endpoints.items())
+        )
 
         self.is_initialized = True
         logger.info("✅ MCP Manager initialized")

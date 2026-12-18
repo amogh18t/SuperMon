@@ -295,6 +295,3 @@ class CommunicationLog(Base):
     # Timestamps
     sent_at = Column(DateTime, default=func.now())
     processed_at = Column(DateTime)
-
-    # Relationships
-    project_id = Column(Integer, ForeignKey("projects.id"))

@@ -4,9 +4,10 @@ from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
+from sqlalchemy.orm.attributes import flag_modified
 
 from app.core.database import get_db
-from app.models.project import Epic
+from app.models.project import Epic, EpicStatus
 from app.models.project import Meeting as MeetingModel
 from app.models.project import Priority, Project, UserStory, UserStoryStatus
 
@@ -38,8 +39,11 @@ class MeetingUpdate(BaseModel):
 class ConvertActionItemRequest(BaseModel):
     text: str
     project_id: Optional[int] = None
+    meeting_id: Optional[int] = None
+    action_item_id: Optional[str] = None
 
 
+@router.get("", include_in_schema=False)
 @router.get("/")
 async def read_meetings(skip: int = 0, limit: int = 100, db: Session = Depends(get_db)):
     """Get all meetings with summary and action items."""
@@ -157,7 +161,7 @@ async def convert_action_item_to_story(
             project_id=project.id,
             name="Meeting Action Items Epic",
             description="Created automatically to hold meeting action items.",
-            status=UserStoryStatus.TODO,
+            status=EpicStatus.IN_PROGRESS,
         )
         db.add(target_epic)
         db.flush()
@@ -174,6 +178,21 @@ async def convert_action_item_to_story(
         },
     )
     db.add(new_story)
+
+    if req.meeting_id and req.action_item_id:
+        meeting = (
+            db.query(MeetingModel).filter(MeetingModel.id == req.meeting_id).first()
+        )
+        if meeting and isinstance(meeting.action_items, list):
+            updated_items = []
+            for item in meeting.action_items:
+                if isinstance(item, dict) and item.get("id") == req.action_item_id:
+                    updated_items.append({**item, "converted": True})
+                else:
+                    updated_items.append(item)
+            meeting.action_items = updated_items
+            flag_modified(meeting, "action_items")
+
     db.commit()
     db.refresh(new_story)
 

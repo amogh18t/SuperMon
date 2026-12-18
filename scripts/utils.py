@@ -61,7 +61,7 @@ def print_error(message: str) -> None:
 def run_command(cmd: List[str], cwd: Optional[str] = None, use_conda: bool = False) -> subprocess.CompletedProcess:
     """Run a command and return the result."""
     if use_conda:
-        cmd = ["conda", "run", "-n", "supermon"] + cmd
+        cmd = resolve_python_command(cmd)
     try:
         result = subprocess.run(
             cmd,
@@ -75,6 +75,103 @@ def run_command(cmd: List[str], cwd: Optional[str] = None, use_conda: bool = Fal
         print_error(f"Command failed: {' '.join(cmd)}")
         print_error(f"Error: {e.stderr}")
         raise
+
+
+def find_conda_env_python(env_name: str = "supermon") -> Optional[str]:
+    """Find the Python executable for a conda environment without wrapping via `conda run`."""
+    # Check active conda prefix
+    conda_prefix = os.environ.get("CONDA_PREFIX")
+    if conda_prefix and os.path.basename(conda_prefix) == env_name:
+        candidate = os.path.join(conda_prefix, "bin", "python")
+        if os.path.isfile(candidate):
+            return candidate
+
+    # Check common conda base locations and `conda info --base`
+    candidates = []
+    try:
+        res = subprocess.run(
+            ["conda", "info", "--base"],
+            check=True,
+            text=True,
+            capture_output=True,
+            timeout=5,
+        )
+        base_dir = res.stdout.strip()
+        if base_dir:
+            candidates.append(os.path.join(base_dir, "envs", env_name, "bin", "python"))
+    except Exception:
+        pass
+
+    for home_rel in [
+        "miniconda3",
+        "anaconda3",
+        "miniforge3",
+        "mambaforge",
+    ]:
+        candidates.append(
+            os.path.expanduser(f"~/{home_rel}/envs/{env_name}/bin/python")
+        )
+    candidates.extend([
+        f"/opt/homebrew/Caskroom/miniconda/base/envs/{env_name}/bin/python",
+        f"/opt/homebrew/anaconda3/envs/{env_name}/bin/python",
+        f"/usr/local/miniconda3/envs/{env_name}/bin/python",
+    ])
+
+    for path in candidates:
+        if os.path.isfile(path) and os.access(path, os.X_OK):
+            return path
+    return None
+
+
+def find_local_venv_python() -> Optional[str]:
+    """Find a local virtualenv python if present in the project."""
+    root = get_project_root()
+    for rel in (".venv/bin/python", "venv/bin/python", "backend/.venv/bin/python"):
+        candidate = os.path.join(root, rel)
+        if os.path.isfile(candidate) and os.access(candidate, os.X_OK):
+            return candidate
+    return None
+
+
+def resolve_python_executable() -> Optional[str]:
+    """Resolve the best Python interpreter for backend execution."""
+    conda_py = find_conda_env_python("supermon")
+    if conda_py:
+        return conda_py
+
+    venv_py = find_local_venv_python()
+    if venv_py:
+        return venv_py
+
+    # Check if current python3 already has fastapi/uvicorn installed
+    try:
+        res = subprocess.run(
+            [sys.executable, "-c", "import fastapi, uvicorn"],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=3,
+        )
+        if res.returncode == 0:
+            return sys.executable
+    except Exception:
+        pass
+
+    return None
+
+
+def resolve_python_command(cmd: List[str]) -> List[str]:
+    """Rewrite python/CLI commands to invoke the resolved environment binary directly."""
+    py_exe = resolve_python_executable()
+    if py_exe:
+        env_bin_dir = os.path.dirname(py_exe)
+        if cmd[0] in ("python", "python3"):
+            return [py_exe] + cmd[1:]
+        tool_bin = os.path.join(env_bin_dir, cmd[0])
+        if os.path.isfile(tool_bin) and os.access(tool_bin, os.X_OK):
+            return [tool_bin] + cmd[1:]
+        if cmd[0] in ("uvicorn", "pytest", "black", "isort", "flake8", "mypy"):
+            return [py_exe, "-m", cmd[0]] + cmd[1:]
+    return ["conda", "run", "-n", "supermon"] + cmd
 
 
 def get_logs_dir() -> str:
@@ -103,15 +200,17 @@ def run_background_process(
     cwd: Optional[str] = None,
     pid_file: Optional[str] = None,
     log_file: Optional[str] = None,
-    use_conda: bool = False
+    use_conda: bool = False,
+    env: Optional[Dict[str, str]] = None,
 ) -> int:
     """Run a command in the background and save its PID to .run/ and logs to logs/."""
     if use_conda:
-        cmd = ["conda", "run", "-n", "supermon"] + cmd
+        cmd = resolve_python_command(cmd)
 
     # Resolve log destination
     stdout_dest = subprocess.DEVNULL
     stderr_dest = subprocess.DEVNULL
+    log_handle = None
 
     if log_file:
         os.makedirs(os.path.dirname(os.path.abspath(log_file)), exist_ok=True)
@@ -131,13 +230,22 @@ def run_background_process(
         stdout_dest = log_handle
         stderr_dest = subprocess.STDOUT
 
-    process = subprocess.Popen(
-        cmd,
-        cwd=cwd,
-        stdout=stdout_dest,
-        stderr=stderr_dest,
-        preexec_fn=os.setsid
-    )
+    proc_env = os.environ.copy()
+    if env:
+        proc_env.update(env)
+
+    try:
+        process = subprocess.Popen(
+            cmd,
+            cwd=cwd,
+            stdout=stdout_dest,
+            stderr=stderr_dest,
+            env=proc_env,
+            preexec_fn=os.setsid,
+        )
+    finally:
+        if log_handle is not None:
+            log_handle.close()
 
     # Save PID to file if requested
     if pid_file:
@@ -151,6 +259,44 @@ def run_background_process(
             print_error(f"Error writing PID file: {e}")
 
     return process.pid
+
+
+def is_port_open(host: str, port: int, timeout: float = 0.5) -> bool:
+    """Return True if a TCP port is accepting connections."""
+    import socket
+
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.settimeout(timeout)
+        return sock.connect_ex((host, port)) == 0
+
+
+def wait_for_port(
+    host: str,
+    port: int,
+    pid_file: Optional[str] = None,
+    timeout: float = 15.0,
+) -> bool:
+    """Wait until a TCP port is open or the tracked process dies."""
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        if is_port_open(host, port):
+            return True
+        if pid_file and not check_process_running(pid_file):
+            return False
+        time.sleep(0.3)
+    return is_port_open(host, port)
+
+
+def read_log_tail(log_path: str, lines: int = 25) -> str:
+    """Return the last N lines of a log file if it exists."""
+    if not os.path.exists(log_path):
+        return ""
+    try:
+        with open(log_path, "r", errors="replace") as f:
+            content = f.readlines()
+        return "".join(content[-lines:]).strip()
+    except OSError:
+        return ""
 
 
 
@@ -167,13 +313,16 @@ def check_process_running(pid_file: str) -> bool:
                 return False
             pid = int(content)
 
-        # Check if process is running
+        # Check if process is running (and not a zombie)
         is_running = False
         if HAS_PSUTIL:
-            is_running = psutil.pid_exists(pid)
+            if psutil.pid_exists(pid):
+                try:
+                    proc = psutil.Process(pid)
+                    is_running = proc.status() != psutil.STATUS_ZOMBIE
+                except (psutil.NoSuchProcess, psutil.AccessDenied):
+                    is_running = False
         else:
-            # Fallback implementation using os.kill with signal 0
-            # This just tests if the process exists, doesn't actually send a signal
             try:
                 os.kill(pid, 0)
                 is_running = True
@@ -181,7 +330,10 @@ def check_process_running(pid_file: str) -> bool:
                 is_running = False
 
         if not is_running:
-            print_warning(f"Process with PID {pid} from {pid_file} is not running")
+            try:
+                os.remove(pid_file)
+            except OSError:
+                pass
 
         return is_running
     except (ValueError, IOError) as e:

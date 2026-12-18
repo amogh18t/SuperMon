@@ -11,6 +11,7 @@ class ProjectCreate(BaseModel):
     name: str = Field(..., description="Project name")
     description: Optional[str] = Field(None, description="Project description")
     priority: Priority = Field(Priority.MEDIUM, description="Project priority")
+    github_repo_url: Optional[str] = Field(None, description="GitHub repository URL")
     budget: Optional[int] = Field(None, description="Project budget in cents")
     team_size: Optional[int] = Field(None, description="Expected team size")
     initialize_workflow: bool = Field(
@@ -29,6 +30,7 @@ class ProjectUpdate(BaseModel):
     description: Optional[str] = Field(None, description="Project description")
     status: Optional[ProjectStatus] = Field(None, description="Project status")
     priority: Optional[Priority] = Field(None, description="Project priority")
+    github_repo_url: Optional[str] = Field(None, description="GitHub repository URL")
     budget: Optional[int] = Field(None, description="Project budget in cents")
     team_size: Optional[int] = Field(None, description="Expected team size")
     end_date: Optional[datetime] = Field(None, description="Project end date")

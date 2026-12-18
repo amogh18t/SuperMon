@@ -1,10 +1,15 @@
 """Configuration settings for the SuperMon SDLC Automation Platform."""
 
 import os
+import sys
+from pathlib import Path
 from typing import List, Optional
 
 from pydantic import Field, validator
 from pydantic_settings import BaseSettings
+
+PROJECT_ROOT = Path(__file__).resolve().parents[3]
+DEFAULT_ENV_FILE = str(PROJECT_ROOT / ".env")
 
 
 class Settings(BaseSettings):
@@ -14,6 +19,10 @@ class Settings(BaseSettings):
     APP_NAME: str = "SuperMon SDLC Automation Platform"
     APP_VERSION: str = "1.0.0"
     DEBUG: bool = Field(default=False, description="Enable debug mode")
+    SUPERMON_DEV_MODE: bool = Field(
+        default=False,
+        description="Local dev mode (SQLite DB, no Docker/Redis/external MCP servers required)",
+    )
 
     # Database Settings
     DATABASE_URL: str = Field(
@@ -164,9 +173,9 @@ class Settings(BaseSettings):
     @validator("DATABASE_URL")
     def validate_database_url(cls, v: str) -> str:
         """Validate database URL format."""
-        if not v.startswith(("postgresql://", "postgres://")):
+        if not v.startswith(("postgresql://", "postgres://", "sqlite://")):
             raise ValueError(
-                "DATABASE_URL must start with postgresql:// or postgres://"
+                "DATABASE_URL must start with postgresql://, postgres://, or sqlite://"
             )
         return v
 
@@ -185,9 +194,10 @@ class Settings(BaseSettings):
         return v
 
     class Config:
-        env_file = "../.env"
+        env_file = None if "pytest" in sys.modules else DEFAULT_ENV_FILE
         case_sensitive = True
         env_file_encoding = "utf-8"
+        extra = "ignore"
 
 
 # Create settings instance
@@ -215,7 +225,10 @@ def validate_required_settings(current_settings: Optional[Settings] = None) -> L
 
 def check_settings(current_settings: Optional[Settings] = None) -> None:
     """Check and warn about missing required settings."""
-    missing = validate_required_settings(current_settings)
+    cfg = current_settings or settings
+    if cfg.SUPERMON_DEV_MODE or os.environ.get("SUPERMON_DEV_MODE") == "1":
+        return
+    missing = validate_required_settings(cfg)
     if missing:
         print(f"⚠️  Warning: Missing required settings: {', '.join(missing)}")
         print("Please set these environment variables for full functionality.")

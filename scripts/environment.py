@@ -92,26 +92,23 @@ def check_env_file() -> bool:
     else:
         # Create default .env file
         with open(env_file, 'w') as f:
-            f.write("""# AI Services
-            GEMINI_API_KEY=your_gemini_api_key_here
-            OPENAI_API_KEY=your_openai_api_key_here
-
-            # Communication Services
-            SLACK_BOT_TOKEN=your_slack_bot_token_here
-            WHATSAPP_API_KEY=your_whatsapp_api_key_here
-            WEBEX_ACCESS_TOKEN=your_webex_token_here
-
-            # Project Management
-            NOTION_API_KEY=your_notion_api_key_here
-            GITHUB_TOKEN=your_github_token_here
-
-            # Database
-            DATABASE_URL=postgresql://supermon:supermon123@localhost/supermon
-            REDIS_URL=redis://localhost:6379
-
-            # Frontend
-            NEXT_PUBLIC_API_URL=http://localhost:8000
-            """)
+            f.write(
+                "# AI Services\n"
+                "GEMINI_API_KEY=your_gemini_api_key_here\n"
+                "OPENAI_API_KEY=your_openai_api_key_here\n\n"
+                "# Communication Services\n"
+                "SLACK_BOT_TOKEN=your_slack_bot_token_here\n"
+                "WHATSAPP_API_KEY=your_whatsapp_api_key_here\n"
+                "WEBEX_ACCESS_TOKEN=your_webex_token_here\n\n"
+                "# Project Management\n"
+                "NOTION_API_KEY=your_notion_api_key_here\n"
+                "GITHUB_TOKEN=your_github_token_here\n\n"
+                "# Database\n"
+                "DATABASE_URL=sqlite:///./data/supermon.db\n"
+                "REDIS_URL=redis://localhost:6379\n\n"
+                "# Frontend\n"
+                "NEXT_PUBLIC_API_URL=http://localhost:8000\n"
+            )
     
     print_warning("Please update .env file with your API keys before starting services")
     return True

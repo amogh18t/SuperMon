@@ -38,13 +38,13 @@ class RequirementsAgent:
 
         logger.info("🔍 Initializing Requirements Agent...")
 
-        # Initialize Gemini
-        if settings.GEMINI_API_KEY:
+        # Initialize Gemini (ignore empty or placeholder keys)
+        if settings.GEMINI_API_KEY and not settings.GEMINI_API_KEY.startswith("your_"):
             genai.configure(api_key=settings.GEMINI_API_KEY)
             self.gemini_model = genai.GenerativeModel("gemini-2.0-flash-exp")
             logger.info("✅ Gemini model initialized")
         else:
-            logger.warning("⚠️ Gemini API key not configured")
+            logger.info("ℹ️ Gemini API key not configured; using local fallback extractor")
 
         self.is_initialized = True
         logger.info("✅ Requirements Agent initialized")

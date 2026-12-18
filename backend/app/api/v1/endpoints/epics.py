@@ -37,6 +37,7 @@ class Epic(EpicBase):
         from_attributes = True
 
 
+@router.get("", response_model=List[Epic], include_in_schema=False)
 @router.get("/", response_model=List[Epic])
 async def read_epics(
     project_id: Optional[int] = None,
@@ -84,6 +85,7 @@ async def read_epics(
     ]
 
 
+@router.post("", response_model=Epic, status_code=status.HTTP_201_CREATED, include_in_schema=False)
 @router.post("/", response_model=Epic, status_code=status.HTTP_201_CREATED)
 async def create_epic(epic: EpicCreate, db: Session = Depends(get_db)):
     """Create a new epic"""

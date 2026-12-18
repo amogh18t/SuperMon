@@ -42,7 +42,9 @@ export default function MCPStatus({ servers = [], onPingServer }: Props) {
                 <span className={`inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-full ${
                   mcp.status === 'Connected'
                     ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
-                    : 'bg-amber-500/10 text-amber-600 dark:text-amber-400'
+                    : mcp.status === 'Degraded'
+                    ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400'
+                    : 'bg-rose-500/10 text-rose-600 dark:text-rose-400'
                 }`}>
                   {mcp.status === 'Connected' ? (
                     <CheckCircle2 className="w-3 h-3" />
@@ -58,11 +60,22 @@ export default function MCPStatus({ servers = [], onPingServer }: Props) {
               <p className="text-[11px] font-mono text-slate-400 dark:text-zinc-500 mt-1 truncate">
                 {mcp.endpoint}
               </p>
+              {mcp.detail && (
+                <p className="text-[11px] text-slate-500 dark:text-zinc-400 mt-1 truncate" title={mcp.detail}>
+                  {mcp.detail}
+                </p>
+              )}
             </div>
 
             <div className="mt-3 pt-2.5 border-t border-slate-200/60 dark:border-zinc-800/80 flex items-center justify-between text-xs">
               <div className="flex items-center gap-3">
-                <span className="font-mono text-emerald-600 dark:text-emerald-400 font-medium">
+                <span className={`font-mono font-medium ${
+                  mcp.status === 'Connected'
+                    ? 'text-emerald-600 dark:text-emerald-400'
+                    : mcp.status === 'Degraded'
+                    ? 'text-amber-600 dark:text-amber-400'
+                    : 'text-rose-600 dark:text-rose-400'
+                }`}>
                   {mcp.latency}
                 </span>
                 <span className="text-slate-400 dark:text-zinc-500">Sync {mcp.last_sync}</span>

@@ -59,8 +59,11 @@ chmod +x start_all.sh supermon.py
 For daily development without starting Docker containers or managing local PostgreSQL/Redis instances, use `dev.sh`:
 
 ```bash
-# Start SuperMon in instant Developer Mode (FastAPI + Next.js + 6 MCP servers + SQLite DB)
+# Start SuperMon in instant Developer Mode (Local FastAPI + Next.js + SQLite DB, zero Docker)
 ./dev.sh start    # or simply ./dev.sh
+
+# Optional: also launch standalone MCP microservice scripts
+./dev.sh start --with-mcp
 
 # Check real-time service status
 ./dev.sh status

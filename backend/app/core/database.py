@@ -19,12 +19,29 @@ logger = logging.getLogger(__name__)
 ACTIVE_DB_URL = settings.DATABASE_URL
 
 
+def _is_dev_mode() -> bool:
+    return settings.SUPERMON_DEV_MODE or os.environ.get("SUPERMON_DEV_MODE") == "1"
+
+
+def _get_default_sqlite_url() -> str:
+    """Resolve <project_root>/data/supermon.db as SQLite URL."""
+    backend_app_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    project_root = os.path.dirname(os.path.dirname(backend_app_dir))
+    data_dir = os.path.join(project_root, "data")
+    os.makedirs(data_dir, exist_ok=True)
+    sqlite_file = os.path.join(data_dir, "supermon.db")
+    return f"sqlite:///{sqlite_file}"
+
+
 def create_database_engine():
-    """Create database engine with proper configuration, falling back to SQLite if PostgreSQL is unreachable."""
+    """Create database engine with proper configuration, using SQLite directly in dev mode or when PostgreSQL is unreachable."""
     global ACTIVE_DB_URL
     target_url = settings.DATABASE_URL
 
-    if "postgresql" in target_url:
+    if _is_dev_mode() and "postgresql" in target_url:
+        target_url = _get_default_sqlite_url()
+        logger.info(f"⚡ Dev mode enabled: using local SQLite database at {target_url}")
+    elif "postgresql" in target_url:
         try:
             logger.info(
                 f"Attempting PostgreSQL connection: {target_url.split('@')[-1] if '@' in target_url else target_url}"
@@ -48,17 +65,14 @@ def create_database_engine():
             logger.warning(
                 f"⚠️ PostgreSQL unavailable ({e}). Falling back to SQLite local database."
             )
-            # Put database in <project_root>/data/supermon.db
-            backend_app_dir = os.path.dirname(
-                os.path.dirname(os.path.abspath(__file__))
-            )
-            project_root = os.path.dirname(os.path.dirname(backend_app_dir))
-            data_dir = os.path.join(project_root, "data")
-            os.makedirs(data_dir, exist_ok=True)
-            sqlite_file = os.path.join(data_dir, "supermon.db")
-            sqlite_url = f"sqlite:///{sqlite_file}"
-            ACTIVE_DB_URL = sqlite_url
-            target_url = sqlite_url
+            target_url = _get_default_sqlite_url()
+    elif target_url.startswith("sqlite:///./"):
+        backend_app_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        project_root = os.path.dirname(os.path.dirname(backend_app_dir))
+        rel_path = target_url.replace("sqlite:///./", "", 1)
+        abs_path = os.path.join(project_root, rel_path)
+        os.makedirs(os.path.dirname(abs_path), exist_ok=True)
+        target_url = f"sqlite:///{abs_path}"
 
     # SQLite configuration
     sqlite_engine = create_engine(
@@ -114,12 +128,16 @@ def create_redis_client():
         raise
 
 
-# Create Redis client
-try:
-    redis_client = create_redis_client()
-except Exception as e:
-    logger.warning(f"Redis connection failed: {e}")
+# Create Redis client (skipped in local dev mode)
+if _is_dev_mode():
+    logger.info("⚡ Dev mode enabled: Redis skipped (using local in-memory state)")
     redis_client = None
+else:
+    try:
+        redis_client = create_redis_client()
+    except Exception as e:
+        logger.warning(f"Redis connection failed: {e}")
+        redis_client = None
 
 
 def get_db() -> Generator[Session, None, None]:
