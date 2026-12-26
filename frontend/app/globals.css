@@ -22,3 +22,4 @@
 ::-webkit-scrollbar-thumb:hover {
   @apply bg-slate-400 dark:bg-zinc-700;
 }
+@import "./supermon-theme.css";

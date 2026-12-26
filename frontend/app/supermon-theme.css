@@ -1,0 +1,45 @@
+/* SuperMon website theme — same design language as /landing desktop:
+   aurora wallpaper, glass materials, SF type, macOS blue accent.
+   Imported by globals.css (applier adds the @import). */
+:root { --sm-accent: #0a84ff; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", Inter, sans-serif !important;
+  background:
+    radial-gradient(55% 50% at 18% 10%, rgba(94,61,240,.55), transparent 70%),
+    radial-gradient(50% 45% at 88% 8%, rgba(10,92,255,.5), transparent 70%),
+    radial-gradient(55% 50% at 80% 95%, rgba(181,23,158,.45), transparent 70%),
+    radial-gradient(50% 45% at 8% 95%, rgba(14,124,134,.45), transparent 70%),
+    #05060f !important;
+  background-attachment: fixed !important;
+  color: #f5f5f7;
+}
+/* Glass cards/panels */
+[class*="rounded-xl"], [class*="rounded-2xl"], [class*="rounded-lg"] {
+  backdrop-filter: blur(18px) saturate(1.4);
+}
+div[class*="bg-white"], div[class*="bg-gray-9"], div[class*="bg-zinc-9"],
+div[class*="bg-slate-9"], div[class*="bg-neutral-9"], aside, header, nav {
+  background-color: rgba(28,28,34,.55) !important;
+  border-color: rgba(255,255,255,.1) !important;
+}
+/* Accent + interactive */
+button[class*="bg-blue"], button[class*="bg-indigo"], button[class*="bg-violet"],
+a[class*="bg-blue"] {
+  background: var(--sm-accent) !important;
+  border-radius: 999px !important;
+  box-shadow: 0 6px 20px rgba(10,132,255,.35);
+}
+button, a { transition: all .18s ease; }
+button:hover, a:hover { filter: brightness(1.12); }
+input, textarea, select {
+  background: rgba(255,255,255,.08) !important;
+  border: 1px solid rgba(255,255,255,.14) !important;
+  border-radius: 10px !important;
+  color: inherit;
+}
+input:focus, textarea:focus, select:focus {
+  outline: 2px solid rgba(10,132,255,.6) !important; outline-offset: 1px;
+}
+::selection { background: rgba(10,132,255,.45); }
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb { background: rgba(255,255,255,.22); border-radius: 999px; border: 2px solid transparent; background-clip: content-box; }
