@@ -22,6 +22,7 @@ import {
   installPreset,
   uninstallModule,
 } from "@/lib/modules";
+import { Aurora, Badge, Glass, IconTile, MacToggle } from "../design/ui";
 
 const spring = { type: "spring", stiffness: 320, damping: 30 } as const;
 
@@ -69,7 +70,8 @@ export default function ModulesPage() {
   }
 
   return (
-    <main className="mx-auto max-w-5xl p-6">
+    <Aurora>
+    <main className="mx-auto max-w-5xl p-6 pt-12">
       <header className="mb-6 flex items-end justify-between">
         <div>
           <h1 className="text-2xl font-semibold">Modules</h1>
@@ -86,14 +88,14 @@ export default function ModulesPage() {
       <div className="mb-4 flex flex-wrap gap-2">
         {PRESETS.map((p) => (
           <button key={p.id}
-            className="rounded-full border px-3 py-1 text-sm"
+            className="rounded-full border border-white/20 bg-white/10 px-3.5 py-1.5 text-[13px] backdrop-blur hover:bg-[#0A84FF]"
             onClick={async () => setModules(await installPreset(p.id))}>
             {p.name}
           </button>
         ))}
         <input value={query} onChange={(e) => setQuery(e.target.value)}
           placeholder="Search modules…"
-          className="ml-auto rounded-lg border bg-transparent px-3 py-1 text-sm" />
+          className="ml-auto rounded-lg border border-white/15 bg-white/10 px-3 py-1.5 text-[13px] outline-none backdrop-blur" />
       </div>
 
       {error && <p className="mb-4 text-sm text-red-500">{error}</p>}
@@ -162,34 +164,34 @@ export default function ModulesPage() {
               <AnimatePresence>
                 {inGroup.map((m) => (
                   <motion.article key={m.id} layout transition={spring}
-                    className="rounded-2xl border p-4 backdrop-blur">
+                    className="rounded-2xl border border-white/12 bg-[rgba(28,28,38,.62)] p-4 shadow-xl backdrop-blur-2xl">
                     <div className="flex items-start justify-between gap-3">
-                      <div>
-                        <h3 className="font-medium">{m.name}</h3>
-                        <p className="mt-1 text-sm opacity-70">{m.description}</p>
+                      <div className="flex gap-3">
+                        <IconTile name={m.name} group={m.group} />
+                        <div>
+                          <h3 className="text-[13px] font-medium">{m.name}</h3>
+                          <p className="mt-0.5 text-xs leading-relaxed text-white/60">{m.description}</p>
+                        </div>
                       </div>
-                      <button disabled={m.core || busy === m.id}
-                        onClick={() => toggle(m)}
-                        className="shrink-0 rounded-full border px-3 py-1 text-xs disabled:opacity-40">
-                        {m.core ? "Core" : m.installed ? "Uninstall" : "Install"}
-                      </button>
+                      <MacToggle on={m.installed} disabled={m.core || busy === m.id}
+                        label={`Install ${m.name}`} onClick={() => toggle(m)} />
                     </div>
                     <div className="mt-3 flex flex-wrap gap-1 text-[11px] opacity-70">
-                      <span className="rounded border px-1.5 py-0.5">{m.maturity}</span>
+                      <Badge tone={m.maturity === "beta" ? "blue" : m.maturity === "simulated" ? "amber" : "green"}>{m.maturity}</Badge>
                       {m.installed && !m.core && (
-                        <span className="rounded border px-1.5 py-0.5">
+                        <span className="rounded-full bg-white/10 px-2 py-0.5 text-white/70">
                           {running.has(m.id) ? "● running" : "○ stopped"}
                         </span>
                       )}
                       {m.cost_profile !== "none" &&
-                        <span className="rounded border px-1.5 py-0.5">{m.cost_profile}</span>}
+                        <span className="rounded-full bg-white/10 px-2 py-0.5 text-white/70">{m.cost_profile}</span>}
                       {m.credentials.map((c) => (
-                        <span key={c.key} className="rounded border px-1.5 py-0.5">
+                        <span key={c.key} className="rounded-full bg-white/10 px-2 py-0.5 text-white/70">
                           {c.key} {c.configured ? "✓" : "— not set"}
                         </span>
                       ))}
                       {m.missing_dependencies.length > 0 && (
-                        <span className="rounded border px-1.5 py-0.5">
+                        <span className="rounded-full bg-white/10 px-2 py-0.5 text-white/70">
                           needs {m.missing_dependencies.join(", ")}
                         </span>
                       )}
@@ -202,5 +204,6 @@ export default function ModulesPage() {
         );
       })}
     </main>
+    </Aurora>
   );
 }

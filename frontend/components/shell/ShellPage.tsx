@@ -15,6 +15,7 @@ import {
 } from "../../lib/modules";
 import { buildNav, searchModules, executeAgent } from "../../lib/shell";
 import ActivityPill from "../landing/ActivityPill";
+import { Aurora, Glass, IconTile } from "../design/ui";
 
 export default function ShellPage() {
   const [modules, setModules] = useState<ModuleInfo[]>([]);
@@ -56,15 +57,16 @@ export default function ShellPage() {
   }
 
   return (
-    <div className="flex min-h-screen">
+    <Aurora>
+    <div className="flex min-h-screen pt-10">
       <ActivityPill />
       {/* Registry-driven sidebar */}
-      <aside className="w-64 shrink-0 border-r p-4 space-y-6">
+      <aside className="m-3 w-64 shrink-0 space-y-6 rounded-2xl border border-white/12 bg-[rgba(28,28,38,.62)] p-4 shadow-2xl backdrop-blur-2xl">
         <div>
           <h1 className="text-lg font-semibold">SuperMon</h1>
           <button
             onClick={() => setPaletteOpen(true)}
-            className="mt-2 w-full rounded border px-2 py-1 text-left text-sm opacity-70"
+            className="mt-2 w-full rounded-lg border border-white/15 bg-white/10 px-2.5 py-1.5 text-left text-[13px] text-white/70"
           >
             Search modules… ⌘K
           </button>
@@ -80,7 +82,7 @@ export default function ShellPage() {
                   <button
                     onClick={() => setSelected(m)}
                     className={`w-full rounded px-2 py-1 text-left text-sm ${
-                      selected?.id === m.id ? "bg-black/10 dark:bg-white/10" : ""
+                      selected?.id === m.id ? "bg-[#0A84FF] text-white" : "hover:bg-white/10"
                     }`}
                   >
                     {m.name}
@@ -169,7 +171,7 @@ export default function ShellPage() {
             onClick={() => setPaletteOpen(false)}
           >
             <div
-              className="w-full max-w-lg rounded-xl border bg-white p-3 dark:bg-neutral-900"
+              className="w-full max-w-lg rounded-2xl border border-white/15 bg-[rgba(30,30,42,.85)] p-3 text-white shadow-2xl backdrop-blur-2xl"
               onClick={(e) => e.stopPropagation()}
             >
               <input
@@ -177,13 +179,13 @@ export default function ShellPage() {
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Jump to an installed module…"
-                className="w-full rounded border px-2 py-1"
+                className="w-full rounded-lg border border-white/15 bg-white/10 px-2.5 py-1.5 text-sm outline-none"
               />
               <ul className="mt-2 max-h-72 overflow-auto">
                 {results.map((m) => (
                   <li key={m.id}>
                     <button
-                      className="w-full rounded px-2 py-1 text-left text-sm hover:bg-black/5 dark:hover:bg-white/10"
+                      className="w-full rounded px-2 py-1 text-left text-sm hover:bg-[#0A84FF]"
                       onClick={() => {
                         setSelected(m);
                         setPaletteOpen(false);
@@ -208,5 +210,6 @@ export default function ShellPage() {
         )}
       </AnimatePresence>
     </div>
+    </Aurora>
   );
 }
