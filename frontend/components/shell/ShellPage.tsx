@@ -14,6 +14,7 @@ import {
   type ModuleInfo,
 } from "../../lib/modules";
 import { buildNav, searchModules, executeAgent } from "../../lib/shell";
+import ActivityPill from "../landing/ActivityPill";
 
 export default function ShellPage() {
   const [modules, setModules] = useState<ModuleInfo[]>([]);
@@ -56,6 +57,7 @@ export default function ShellPage() {
 
   return (
     <div className="flex min-h-screen">
+      <ActivityPill />
       {/* Registry-driven sidebar */}
       <aside className="w-64 shrink-0 border-r p-4 space-y-6">
         <div>
