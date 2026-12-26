@@ -23,35 +23,35 @@ const FEED = [
 type Win = "settings" | "about" | "catalogue" | "agents" | "activity" | "shell" | null;
 type Pop = "wifi" | "battery" | "spotlight" | "control" | null;
 
-function Wallpaper() {
+function Wallpaper({ light = false }: { light?: boolean }) {
   return (
     <svg aria-hidden className="absolute inset-0 h-full w-full"
       viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice">
       <defs>
         <radialGradient id="g1" cx="18%" cy="12%" r="55%">
           <stop offset="0%" stopColor="#5E3DF0" stopOpacity=".85" />
-          <stop offset="100%" stopColor="#05060f" stopOpacity="0" />
+          <stop offset="100%" stopColor={light ? "#dfe8ff" : "#05060f"} stopOpacity="0" />
         </radialGradient>
         <radialGradient id="g2" cx="88%" cy="8%" r="50%">
           <stop offset="0%" stopColor="#0A5CFF" stopOpacity=".8" />
-          <stop offset="100%" stopColor="#05060f" stopOpacity="0" />
+          <stop offset="100%" stopColor={light ? "#dfe8ff" : "#05060f"} stopOpacity="0" />
         </radialGradient>
         <radialGradient id="g3" cx="78%" cy="92%" r="55%">
           <stop offset="0%" stopColor="#B5179E" stopOpacity=".75" />
-          <stop offset="100%" stopColor="#05060f" stopOpacity="0" />
+          <stop offset="100%" stopColor={light ? "#dfe8ff" : "#05060f"} stopOpacity="0" />
         </radialGradient>
         <radialGradient id="g4" cx="8%" cy="95%" r="50%">
           <stop offset="0%" stopColor="#0E7C86" stopOpacity=".7" />
-          <stop offset="100%" stopColor="#05060f" stopOpacity="0" />
+          <stop offset="100%" stopColor={light ? "#dfe8ff" : "#05060f"} stopOpacity="0" />
         </radialGradient>
         <filter id="soft"><feGaussianBlur stdDeviation="1.6" /></filter>
       </defs>
-      <rect width="1600" height="1000" fill="#05060f" />
+      <rect width="1600" height="1000" fill={light ? "#dfe8ff" : "#05060f"} />
       <rect width="1600" height="1000" fill="url(#g1)" />
       <rect width="1600" height="1000" fill="url(#g2)" />
       <rect width="1600" height="1000" fill="url(#g3)" />
       <rect width="1600" height="1000" fill="url(#g4)" />
-      <g fill="none" stroke="rgba(190,200,255,.55)" strokeWidth="2" filter="url(#soft)">
+      <g fill="none" stroke={light ? "rgba(90,110,200,.5)" : "rgba(190,200,255,.55)"} strokeWidth="2" filter="url(#soft)">
         <path d="M-50 300 C 350 180, 700 420, 1100 300 S 1550 180, 1700 240" />
         <path d="M-50 470 C 300 360, 650 640, 1050 520 S 1500 330, 1700 400" />
         <path d="M-50 560 C 350 450, 700 760, 1150 610 S 1550 430, 1700 500" />
@@ -74,6 +74,7 @@ export default function LandingPage() {
   const [agentPrompt, setAgentPrompt] = useState("");
   const [agentOut, setAgentOut] = useState("");
   const [ccToggles, setCcToggles] = useState({ wifi: true, bluetooth: true, focus: false, dark: true });
+  const light = !ccToggles.dark;
 
   useEffect(() => {
     fetchModules().then((ms) => {
@@ -122,9 +123,18 @@ export default function LandingPage() {
   ];
 
   return (
-    <main className="relative h-screen overflow-hidden bg-[#05060f] text-white"
+    <main className={`relative h-screen overflow-hidden transition-colors duration-500 ${light ? "supermon-light bg-[#dfe8ff] text-neutral-900" : "bg-[#05060f] text-white"}`}
       style={{ fontFamily: "-apple-system, BlinkMacSystemFont, 'SF Pro Text', Inter, sans-serif" }}>
-      <Wallpaper />
+      <Wallpaper light={light} />
+      {light && (
+        <style>{`
+          .supermon-light .text-white { color: #17171c !important; }
+          .supermon-light [class*="text-white/"] { color: rgba(23,23,28,.65) !important; }
+          .supermon-light [class*="border-white/"] { border-color: rgba(0,0,0,.12) !important; }
+          .supermon-light [class*="bg-white/"] { background-color: rgba(255,255,255,.55) !important; }
+          .supermon-light header { background-color: rgba(255,255,255,.35) !important; }
+        `}</style>
+      )}
 
       {/* Menu bar — island merges into this bar, notch style */}
       <header className="absolute inset-x-0 top-0 z-40 flex h-7 items-center gap-5 bg-black/20 px-4 text-[13px] backdrop-blur-2xl">
@@ -151,13 +161,17 @@ export default function LandingPage() {
       <div className="absolute left-1/2 top-0 z-50 -translate-x-1/2">
         <motion.button layout transition={spring}
           onClick={() => setIslandOpen((v) => !v)}
-          className="flex h-7 items-center gap-2.5 rounded-b-[18px] bg-black px-4 text-[12.5px] shadow-2xl"
+          className="relative flex h-[32px] w-[230px] items-center justify-between rounded-b-[20px] bg-black px-3.5 text-[12px] text-white shadow-2xl"
           aria-label="Dynamic Island — agent activity">
-          <span className="flex h-4 w-4 items-center justify-center rounded-[5px] bg-gradient-to-br from-pink-500 to-rose-600 text-white"><MusicIcon /></span>
+          <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-[5px] bg-gradient-to-br from-pink-500 to-rose-600 text-white"><MusicIcon /></span>
+          {/* Camera lens — island is centred on the notch/camera, feed splits around it */}
+          <span aria-hidden className="absolute left-1/2 top-[9px] h-[9px] w-[9px] -translate-x-1/2 rounded-full bg-[#1a1d2e] ring-1 ring-white/10">
+            <span className="absolute left-[2px] top-[2px] h-[3px] w-[3px] rounded-full bg-[#3b4a7a]" />
+          </span>
           <AnimatePresence mode="wait">
             <motion.span key={feedIdx} initial={{ opacity: 0, y: 3 }}
               animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -3 }}
-              className="max-w-[40vw] truncate">
+              className="mx-6 min-w-0 flex-1 truncate text-center">
               {FEED[feedIdx]}
             </motion.span>
           </AnimatePresence>
