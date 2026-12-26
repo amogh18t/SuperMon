@@ -13,6 +13,7 @@ import {
   PRESETS,
   ModuleInfo,
   fetchModules,
+  fetchRuntime,
   installModule,
   installPreset,
   uninstallModule,
@@ -22,6 +23,7 @@ const spring = { type: "spring", stiffness: 320, damping: 30 } as const;
 
 export default function ModulesPage() {
   const [modules, setModules] = useState<ModuleInfo[]>([]);
+  const [running, setRunning] = useState<Set<string>>(new Set());
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -29,6 +31,7 @@ export default function ModulesPage() {
   useEffect(() => {
     fetchModules().then(setModules).catch(() =>
       setError("Backend unreachable — is SUPERMON_MODULES=1 set?"));
+    fetchRuntime().then((r) => setRunning(new Set(r.running))).catch(() => {});
   }, []);
 
   const installedCount = modules.filter((m) => m.installed).length;
@@ -106,6 +109,11 @@ export default function ModulesPage() {
                     </div>
                     <div className="mt-3 flex flex-wrap gap-1 text-[11px] opacity-70">
                       <span className="rounded border px-1.5 py-0.5">{m.maturity}</span>
+                      {m.installed && !m.core && (
+                        <span className="rounded border px-1.5 py-0.5">
+                          {running.has(m.id) ? "● running" : "○ stopped"}
+                        </span>
+                      )}
                       {m.cost_profile !== "none" &&
                         <span className="rounded border px-1.5 py-0.5">{m.cost_profile}</span>}
                       {m.credentials.map((c) => (

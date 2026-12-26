@@ -52,8 +52,19 @@ async function call(path: string, init?: RequestInit) {
   return res.json();
 }
 
+export interface RuntimeStatus {
+  running: string[];
+  errors: Record<string, string>;
+  agents: string[];
+  mcp_connections: string[];
+}
+
 export async function fetchModules(): Promise<ModuleInfo[]> {
   return (await call("")).modules;
+}
+
+export async function fetchRuntime(): Promise<RuntimeStatus> {
+  return call("/runtime");
 }
 
 export async function installModule(id: string): Promise<ModuleInfo[]> {

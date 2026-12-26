@@ -1,12 +1,8 @@
-"""Modules API — Phase 1, behind SUPERMON_MODULES=1.
+"""Modules API — Phase 2: shared registry + switchboard status/health.
 
-Wire-up (additive, in backend/app/api/v1/api.py):
-    from app.modules import modules_enabled
-    if modules_enabled():
-        from app.api.v1.endpoints import modules
-        api_router.include_router(modules.router, prefix="/modules", tags=["modules"])
-
-With the flag off, nothing here is mounted and behaviour is unchanged.
+Replaces the Phase 1 endpoint file. Still mounted only when
+SUPERMON_MODULES=1 (see api.py wire-up from Phase 1).
+Install/uninstall now start/stop live services via switchboard hooks.
 """
 from __future__ import annotations
 
@@ -15,10 +11,11 @@ import os
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from app.modules import ModuleError, ModuleRegistry
+from app.modules import ModuleError, get_registry, get_switchboard
 
 router = APIRouter()
-registry = ModuleRegistry(os.environ.get("SUPERMON_MODULES_STATE", "data/modules.json"))
+registry = get_registry()
+switchboard = get_switchboard()
 
 
 def _configured_credentials() -> set[str]:
@@ -28,28 +25,43 @@ def _configured_credentials() -> set[str]:
     return {k for k in keys if os.environ.get(k)}
 
 
+def _view():
+    return {"modules": registry.catalogue_view(_configured_credentials()),
+            "installed_count": len(registry.installed()),
+            "runtime": switchboard.status()}
+
+
 @router.get("")
 def list_modules():
-    return {"modules": registry.catalogue_view(_configured_credentials()),
-            "installed_count": len(registry.installed())}
+    return _view()
+
+
+@router.get("/runtime")
+def runtime_status():
+    return switchboard.status()
+
+
+@router.get("/{module_id}/health")
+def module_health(module_id: str):
+    return switchboard.health(module_id)
 
 
 @router.post("/{module_id}/install")
 def install_module(module_id: str):
     try:
-        newly = registry.install(module_id)
+        newly = registry.install(module_id)  # hooks start services
     except ModuleError as e:
         raise HTTPException(400, str(e))
-    return {"installed": newly, "modules": registry.catalogue_view(_configured_credentials())}
+    return {"installed": newly, **_view()}
 
 
 @router.post("/{module_id}/uninstall")
 def uninstall_module(module_id: str):
     try:
-        removed = registry.uninstall(module_id)
+        removed = registry.uninstall(module_id)  # hooks stop services
     except ModuleError as e:
         raise HTTPException(400, str(e))
-    return {"uninstalled": removed, "modules": registry.catalogue_view(_configured_credentials())}
+    return {"uninstalled": removed, **_view()}
 
 
 @router.post("/presets/{preset}/install")
@@ -58,7 +70,7 @@ def install_preset(preset: str):
         newly = registry.install_preset(preset)
     except ModuleError as e:
         raise HTTPException(400, str(e))
-    return {"installed": newly, "modules": registry.catalogue_view(_configured_credentials())}
+    return {"installed": newly, **_view()}
 
 
 class SettingsBody(BaseModel):

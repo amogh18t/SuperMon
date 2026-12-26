@@ -32,19 +32,27 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         print(f"⚠️ Database initialization warning: {e}")
 
-    # Initialize MCP Manager
-    app.state.mcp_manager = MCPManager()
-    try:
-        await app.state.mcp_manager.initialize()
-    except Exception as e:
-        print(f"⚠️ MCP Manager init warning: {e}")
+    from app.modules import get_switchboard, modules_enabled
 
-    # Initialize Agent Manager (sharing the initialized MCP Manager)
-    app.state.agent_manager = AgentManager(mcp_manager=app.state.mcp_manager)
-    try:
-        await app.state.agent_manager.initialize()
-    except Exception as e:
-        print(f"⚠️ Agent Manager init warning: {e}")
+    if modules_enabled():
+        # Phase 2 switchboard: only installed modules start.
+        app.state.switchboard = get_switchboard()
+        results = await app.state.switchboard.start_installed()
+        app.state.mcp_manager = app.state.switchboard.mcp_manager
+        app.state.agent_manager = None
+        print(f"✅ Switchboard started installed modules: {results}")
+    else:
+        # Legacy path — unchanged behaviour.
+        app.state.mcp_manager = MCPManager()
+        try:
+            await app.state.mcp_manager.initialize()
+        except Exception as e:
+            print(f"⚠️ MCP Manager init warning: {e}")
+        app.state.agent_manager = AgentManager(mcp_manager=app.state.mcp_manager)
+        try:
+            await app.state.agent_manager.initialize()
+        except Exception as e:
+            print(f"⚠️ Agent Manager init warning: {e}")
 
     print("✅ SuperMon platform initialized successfully!")
 
@@ -52,6 +60,8 @@ async def lifespan(app: FastAPI):
 
     # Shutdown
     print("🛑 Shutting down SuperMon platform...")
+    if getattr(app.state, "switchboard", None) is not None:
+        await app.state.switchboard.shutdown()
     try:
         await app.state.mcp_manager.cleanup()
     except Exception:
