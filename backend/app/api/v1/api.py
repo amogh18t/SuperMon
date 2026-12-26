@@ -1,5 +1,6 @@
 from fastapi import APIRouter
 
+from app.modules import modules_enabled
 from app.api.v1.endpoints import (
     agents,
     communication,
@@ -22,3 +23,8 @@ api_router.include_router(agents.router, prefix="/agents", tags=["agents"])
 api_router.include_router(
     communication.router, prefix="/communication", tags=["communication"]
 )
+
+if modules_enabled():
+    from app.api.v1.endpoints import modules
+
+    api_router.include_router(modules.router, prefix="/modules", tags=["modules"])
