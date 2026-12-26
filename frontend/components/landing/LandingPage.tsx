@@ -89,6 +89,10 @@ export default function LandingPage() {
     const clockT = setInterval(tick, 10000);
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") { setWin(null); setIslandOpen(false); setPop(null); }
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setPop((v) => (v === "spotlight" ? null : "spotlight"));
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => {
@@ -248,7 +252,7 @@ export default function LandingPage() {
       {/* App windows */}
       <AnimatePresence>
         {win && (
-          <motion.div key={win} initial={{ opacity: 0, scale: .94, y: 24 }}
+          <motion.div key={win} drag dragMomentum={false} dragElastic={0.04} initial={{ opacity: 0, scale: .94, y: 24 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: .96, y: 16 }} transition={spring}
             className="absolute inset-x-4 bottom-24 top-12 z-40 mx-auto max-w-4xl sm:inset-x-8">
