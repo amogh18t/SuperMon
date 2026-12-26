@@ -152,10 +152,62 @@ class Switchboard:
         self.mcp_manager.endpoints = {
             k: v for k, v in self.mcp_manager.endpoints.items()
             if k in installed_keys}
+        # (Re)connect when first starting OR when this integration was
+        # previously stopped and its connection was dropped.
         if (not self.mcp_manager.is_initialized
                 or key not in (self.mcp_manager.connections or {})):
+            # MCPManager.initialize() may early-return when already
+            # initialized; clear the flag so a reinstalled integration
+            # actually reconnects.
             self.mcp_manager.is_initialized = False
             await self.mcp_manager.initialize()
+
+    async def execute_agent(self, module_id: str, prompt: str,
+                            project_id: Optional[str] = None) -> dict[str, Any]:
+        """Run a task on an installed agent — the Phase 3 replacement for
+        endpoints that depended on the legacy AgentManager."""
+        if module_id not in AGENT_MODULES:
+            raise ValueError(f"{module_id} is not an agent module")
+        if not self.registry.is_installed(module_id):
+            raise LookupError(f"module_not_installed: {module_id}")
+        if module_id not in self.agents:
+            await self.start_module(module_id)
+        agent = self.agents.get(module_id)
+        if agent is None:
+            raise RuntimeError(self._errors.get(module_id, "agent failed to start"))
+        # SuperMon agents expose domain methods, not a generic execute().
+        # Map each agent to its primary method with prompt-shaped args.
+        pid = int(project_id) if str(project_id or "").isdigit() else 1
+        calls = {
+            "agent.requirements": ("execute_task", ({"prompt": prompt,
+                "project_id": pid,
+                "conversations": [{"content": prompt}]},)),
+            "agent.planning": ("create_epics", (pid,
+                [{"title": prompt, "description": prompt}])),
+            "agent.development": ("generate_code", (pid,
+                {"title": prompt, "description": prompt})),
+            "agent.testing": ("generate_tests", (pid,
+                {"title": prompt, "description": prompt})),
+            "agent.communication": ("generate_report",
+                ("summary", {"prompt": prompt})),
+        }
+        method, args = calls[module_id]
+        fn = getattr(agent, method, None)
+        if not callable(fn):
+            for fallback in ("process_task", "execute_task", "execute", "run"):
+                fn = getattr(agent, fallback, None)
+                if callable(fn):
+                    method, args = fallback, ({"prompt": prompt,
+                                                "project_id": pid},)
+                    break
+        if not callable(fn):
+            return {"module": module_id, "method": None,
+                    "result": {"status": "agent has no execution method",
+                               "prompt_received": prompt}}
+        result = fn(*args)
+        if asyncio.iscoroutine(result):
+            result = await result
+        return {"module": module_id, "method": method, "result": result}
 
     # --- status --------------------------------------------------------
     def status(self) -> dict[str, Any]:

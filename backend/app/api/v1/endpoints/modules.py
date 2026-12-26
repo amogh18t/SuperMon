@@ -73,6 +73,26 @@ def install_preset(preset: str):
     return {"installed": newly, **_view()}
 
 
+class ExecuteBody(BaseModel):
+    prompt: str
+    project_id: str | None = None
+
+
+@router.post("/agents/{module_id}/execute")
+async def execute_agent(module_id: str, body: ExecuteBody):
+    """Phase 3: agent execution via switchboard, no legacy AgentManager."""
+    try:
+        return await switchboard.execute_agent(module_id, body.prompt,
+                                               body.project_id)
+    except LookupError as e:
+        raise HTTPException(404, {"error": "module_not_installed",
+                                  "module": module_id})
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    except RuntimeError as e:
+        raise HTTPException(502, str(e))
+
+
 class SettingsBody(BaseModel):
     settings: dict
 

@@ -20,6 +20,9 @@ class FakeAgent:
     async def cleanup(self):
         self.cleaned = True
 
+    async def process_task(self, task):
+        return {"echo": task["prompt"]}
+
 
 class FakeMCP:
     def __init__(self):
@@ -75,6 +78,39 @@ def test_runtime_install_uninstall_starts_and_stops(tmp_path):
         assert created["agent.testing"].cleaned
 
     asyncio.run(scenario())
+
+
+def test_reinstall_reconnects_integration(tmp_path):
+    registry, board, _ = make(tmp_path)
+
+    async def scenario():
+        registry.install("integration.whatsapp")
+        await asyncio.sleep(0.05)
+        assert "whatsapp" in board.mcp_manager.connections
+        registry.uninstall("integration.whatsapp")
+        await asyncio.sleep(0.05)
+        assert "whatsapp" not in board.mcp_manager.connections
+        registry.install("integration.whatsapp")
+        await asyncio.sleep(0.05)
+        assert "whatsapp" in board.mcp_manager.connections
+
+    asyncio.run(scenario())
+
+
+def test_execute_agent_via_switchboard(tmp_path):
+    registry, board, _ = make(tmp_path)
+    registry.install("agent.planning")
+    out = asyncio.run(board.execute_agent("agent.planning", "plan sprint"))
+    assert out["result"] == {"echo": "plan sprint"}
+
+
+def test_execute_uninstalled_agent_rejected(tmp_path):
+    registry, board, _ = make(tmp_path)
+    try:
+        asyncio.run(board.execute_agent("agent.planning", "hi"))
+        raise AssertionError("should have raised")
+    except LookupError:
+        pass
 
 
 def test_bad_module_does_not_kill_startup(tmp_path):
