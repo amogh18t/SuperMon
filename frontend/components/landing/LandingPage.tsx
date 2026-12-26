@@ -10,6 +10,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { GROUP_LABELS, fetchModules, type ModuleInfo } from "@/lib/modules";
 import { executeAgent } from "@/lib/shell";
 import { Badge, EqBars, Glass, IconTile, MacToggle, TrafficLights, spring } from "../design/ui";
+import { BatteryIcon, BluetoothIcon, BotIcon, CheckIcon, DownloadIcon, GearIcon, GridIcon, InfoIcon, LockIcon, MoonIcon, MusicIcon, PulseIcon, SearchIcon, SlidersIcon, SunIcon, TerminalIcon, WifiIcon } from "../design/icons";
 
 const FEED = [
   "Requirements Agent · extracting specs",
@@ -19,7 +20,7 @@ const FEED = [
   "Communication Agent · digest sent",
 ];
 
-type Win = "settings" | "about" | "catalogue" | "agents" | "activity" | null;
+type Win = "settings" | "about" | "catalogue" | "agents" | "activity" | "shell" | null;
 type Pop = "wifi" | "battery" | "spotlight" | "control" | null;
 
 function Wallpaper() {
@@ -115,7 +116,7 @@ export default function LandingPage() {
     { name: "Agents", group: "agents", action: () => setWin("agents") },
     { name: "Activity", group: "workflows", action: () => setWin("activity") },
     { name: "Catalogue", group: "integrations", action: () => setWin("catalogue") },
-    { name: "Shell", group: "agents", href: "/shell" },
+    { name: "Shell", group: "agents", action: () => setWin("shell") },
     { name: "About", group: "workflows", action: () => setWin("about") },
     { name: "GitHub", group: "core", href: "https://github.com/amogh18t/SuperMon" },
   ];
@@ -130,7 +131,7 @@ export default function LandingPage() {
         <span aria-hidden className="text-[15px] leading-none"></span>
         <button onClick={() => setWin("about")} className="font-semibold">SuperMon</button>
         <button onClick={() => setWin("settings")} className="opacity-85 hover:opacity-100">Modules</button>
-        <a href="/shell" className="opacity-85 hover:opacity-100">Agents</a>
+        <button onClick={() => setWin("agents")} className="opacity-85 hover:opacity-100">Agents</button>
         <button onClick={() => setWin("catalogue")} className="opacity-85 hover:opacity-100">Catalogue</button>
         <span className="ml-auto flex items-center gap-4 text-[13px]">
           {([["wifi", "⌁", "Wi-Fi"], ["battery", "▭", "Battery"],
@@ -152,7 +153,7 @@ export default function LandingPage() {
           onClick={() => setIslandOpen((v) => !v)}
           className="flex h-7 items-center gap-2.5 rounded-b-[18px] bg-black px-4 text-[12.5px] shadow-2xl"
           aria-label="Dynamic Island — agent activity">
-          <span className="flex h-4 w-4 items-center justify-center rounded-[5px] bg-gradient-to-br from-pink-500 to-rose-600 text-[9px]">♪</span>
+          <span className="flex h-4 w-4 items-center justify-center rounded-[5px] bg-gradient-to-br from-pink-500 to-rose-600 text-white"><MusicIcon /></span>
           <AnimatePresence mode="wait">
             <motion.span key={feedIdx} initial={{ opacity: 0, y: 3 }}
               animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -3 }}
@@ -217,11 +218,11 @@ export default function LandingPage() {
       {/* Desktop icons */}
       <div className="absolute right-5 top-44 z-30 flex flex-col items-center gap-6 text-center">
         <button onClick={() => setWin("settings")} className="group w-20">
-          <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-[12px] bg-gradient-to-b from-[#3aa0ff] to-[#0A5CFF] text-xl shadow-lg transition group-hover:scale-105">↓</span>
+          <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-[12px] bg-gradient-to-b from-[#3aa0ff] to-[#0A5CFF] text-white shadow-lg transition group-hover:scale-105"><DownloadIcon /></span>
           <span className="mt-1 block text-xs drop-shadow">SuperMon Settings</span>
         </button>
         <button onClick={() => setWin("catalogue")} className="group w-20">
-          <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-[12px] bg-gradient-to-b from-[#bf5af2] to-[#7d2ae8] text-xl shadow-lg transition group-hover:scale-105">▦</span>
+          <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-[12px] bg-gradient-to-b from-[#bf5af2] to-[#7d2ae8] text-white shadow-lg transition group-hover:scale-105"><GridIcon /></span>
           <span className="mt-1 block text-xs drop-shadow">Catalogue</span>
         </button>
         <a href="https://github.com/amogh18t/SuperMon" className="group w-20">
@@ -249,6 +250,7 @@ export default function LandingPage() {
                   {win === "about" && "About SuperMon"}
                   {win === "agents" && "Agents"}
                   {win === "activity" && "Activity"}
+                  {win === "shell" && "Shell"}
                 </span>
                 <span className="ml-auto text-xs text-white/50">
                   {installed.size}/{modules.length || 20} installed
@@ -401,6 +403,51 @@ export default function LandingPage() {
                 </div>
               )}
 
+
+              {win === "shell" && (
+                <div className="grid min-h-0 flex-1 md:grid-cols-[220px_1fr]">
+                  <aside className="overflow-auto border-r border-white/10 p-3">
+                    {groups.map(({ group, label, items }) => (
+                      <div key={group} className="mb-3">
+                        <p className="px-2 text-[11px] font-semibold uppercase tracking-wide text-white/45">{label}</p>
+                        <ul className="mt-1">
+                          {items.filter((m) => installed.has(m.id)).map((m) => (
+                            <li key={m.id} className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-[13px] hover:bg-[#0A84FF]">
+                              <IconTile name={m.name} group={m.group} size={22} />
+                              <span className="truncate">{m.name}</span>
+                              <span className="ml-auto text-emerald-400">●</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    ))}
+                  </aside>
+                  <div className="overflow-auto p-5">
+                    <h3 className="font-semibold">Workspace shell</h3>
+                    <p className="mt-1 text-[13px] text-white/65">
+                      Registry-driven navigation — only installed modules
+                      appear. This is the same shell as /shell, as a window
+                      inside the desktop instead of a full-screen page.
+                    </p>
+                    <div className="mt-4 grid grid-cols-3 gap-3 text-center">
+                      {[[String(installed.size), "installed"],
+                        [String(modules.filter((m) => m.group === "agents" && installed.has(m.id)).length), "agents"],
+                        [String(modules.filter((m) => m.group === "integrations" && installed.has(m.id)).length), "integrations"]]
+                        .map(([v, label]) => (
+                          <div key={label} className="rounded-xl border border-white/10 bg-white/[.04] p-3">
+                            <p className="text-2xl font-semibold">{v}</p>
+                            <p className="text-xs text-white/55">{label}</p>
+                          </div>
+                        ))}
+                    </div>
+                    <button onClick={() => setWin("agents")}
+                      className="mt-5 rounded-full bg-[#0A84FF] px-4 py-2 text-sm font-medium">
+                      Run an agent
+                    </button>
+                  </div>
+                </div>
+              )}
+
               {win === "about" && (
                 <div className="flex flex-1 flex-col items-center justify-center p-8 text-center">
                   <IconTile name="SuperMon" group="core" size={84} />
@@ -418,10 +465,10 @@ export default function LandingPage() {
                       className="rounded-full bg-[#0A84FF] px-4 py-2 text-sm font-medium">
                       Open Settings
                     </button>
-                    <a href="/shell"
+                    <button onClick={() => setWin("shell")}
                       className="rounded-full border border-white/25 bg-white/10 px-4 py-2 text-sm">
                       Open the shell
-                    </a>
+                    </button>
                   </div>
                 </div>
               )}
@@ -442,11 +489,15 @@ export default function LandingPage() {
               {pop === "wifi" && (
                 <div>
                   <p className="font-semibold">Wi-Fi</p>
-                  {[["SuperMon-5G", true], ["HomeNet", false], ["Office", false]].map(([n, on]) => (
-                    <p key={String(n)} className="mt-2 flex justify-between">
-                      <span>{n}</span><span>{on ? "✓ Connected" : ""}</span>
+                  {[["SuperMon-5G", true], ["HomeNet", false], ["Office", false], ["Neighbour_5G", false]].map(([n, on]) => (
+                    <p key={String(n)} className="mt-2.5 flex items-center gap-2">
+                      <span className="w-4 text-[#0A84FF]">{on ? <CheckIcon /> : null}</span>
+                      <span className="flex-1">{n}</span>
+                      <span className="text-white/50"><LockIcon /></span>
+                      <WifiIcon />
                     </p>
                   ))}
+                  <p className="mt-3 border-t border-white/10 pt-2 text-white/60">Wi-Fi Settings…</p>
                 </div>
               )}
               {pop === "battery" && (
@@ -455,7 +506,8 @@ export default function LandingPage() {
                   <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-white/15">
                     <div className="h-full w-[82%] rounded-full bg-emerald-400" />
                   </div>
-                  <p className="mt-2 text-white/70">82% · Power source: Adapter</p>
+                  <p className="mt-2 text-white/70">82% · Power source: Power Adapter</p>
+                  <p className="mt-1 text-white/50">Battery Health: Normal · 100% capacity</p>
                 </div>
               )}
               {pop === "spotlight" && (
@@ -489,7 +541,7 @@ export default function LandingPage() {
                       <button key={k}
                         onClick={() => setCcToggles({ ...ccToggles, [k]: !ccToggles[k] })}
                         className={`rounded-xl p-3 text-left transition ${ccToggles[k] ? "bg-[#0A84FF]" : "bg-white/10"}`}>
-                        <span className="block text-base">{ccToggles[k] ? "●" : "○"}</span>
+                        <span className="block">{k === "wifi" ? <WifiIcon /> : k === "bluetooth" ? <BluetoothIcon /> : k === "focus" ? <MoonIcon /> : <SunIcon />}</span>
                         <span className="text-xs">{label}</span>
                       </button>
                     ))}
@@ -508,8 +560,18 @@ export default function LandingPage() {
             const active = win !== null && d.name.toLowerCase() === win;
             const inner = (
               <>
-                <motion.span whileHover={{ scale: 1.25, y: -8 }} transition={spring} className="block">
-                  <IconTile name={d.name} group={d.group} size={48} />
+                <motion.span whileHover={{ scale: 1.25, y: -8 }} transition={spring}
+                  className="flex h-12 w-12 items-center justify-center rounded-[12px] text-white shadow-lg"
+                  style={{ background: { Settings: "linear-gradient(180deg,#8e8e93,#636366)",
+                    Agents: "linear-gradient(180deg,#bf5af2,#7d2ae8)",
+                    Activity: "linear-gradient(180deg,#30d158,#0a7d3c)",
+                    Catalogue: "linear-gradient(180deg,#64d2ff,#0a84ff)",
+                    Shell: "linear-gradient(180deg,#3a3a3c,#1c1c1e)",
+                    About: "linear-gradient(180deg,#ffd60a,#ff9f0a)",
+                    GitHub: "linear-gradient(180deg,#2c2c2e,#000)" }[d.name] }}>
+                  {{ Settings: <GearIcon />, Agents: <BotIcon />, Activity: <PulseIcon />,
+                     Catalogue: <GridIcon />, Shell: <TerminalIcon />, About: <InfoIcon />,
+                     GitHub: <span className="text-lg font-bold">◆</span> }[d.name]}
                 </motion.span>
                 <span className={`mx-auto mt-1 block h-1 w-1 rounded-full ${active ? "bg-white" : "bg-white/40"}`} />
               </>
