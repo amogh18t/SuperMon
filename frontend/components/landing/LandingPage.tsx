@@ -8,6 +8,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { GROUP_LABELS, fetchModules, type ModuleInfo } from "@/lib/modules";
+import { executeAgent } from "@/lib/shell";
 import { Badge, EqBars, Glass, IconTile, MacToggle, TrafficLights, spring } from "../design/ui";
 
 const FEED = [
@@ -18,7 +19,8 @@ const FEED = [
   "Communication Agent · digest sent",
 ];
 
-type Win = "settings" | "about" | "catalogue" | null;
+type Win = "settings" | "about" | "catalogue" | "agents" | "activity" | null;
+type Pop = "wifi" | "battery" | "spotlight" | "control" | null;
 
 function Wallpaper() {
   return (
@@ -66,6 +68,11 @@ export default function LandingPage() {
   const [win, setWin] = useState<Win>(null);
   const [noteOpen, setNoteOpen] = useState(true);
   const [islandOpen, setIslandOpen] = useState(false);
+  const [pop, setPop] = useState<Pop>(null);
+  const [spotQuery, setSpotQuery] = useState("");
+  const [agentPrompt, setAgentPrompt] = useState("");
+  const [agentOut, setAgentOut] = useState("");
+  const [ccToggles, setCcToggles] = useState({ wifi: true, bluetooth: true, focus: false, dark: true });
 
   useEffect(() => {
     fetchModules().then((ms) => {
@@ -79,7 +86,7 @@ export default function LandingPage() {
     tick();
     const clockT = setInterval(tick, 10000);
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") { setWin(null); setIslandOpen(false); }
+      if (e.key === "Escape") { setWin(null); setIslandOpen(false); setPop(null); }
     };
     window.addEventListener("keydown", onKey);
     return () => {
@@ -105,6 +112,8 @@ export default function LandingPage() {
 
   const dock: { name: string; group: string; action?: () => void; href?: string }[] = [
     { name: "Settings", group: "core", action: () => setWin("settings") },
+    { name: "Agents", group: "agents", action: () => setWin("agents") },
+    { name: "Activity", group: "workflows", action: () => setWin("activity") },
     { name: "Catalogue", group: "integrations", action: () => setWin("catalogue") },
     { name: "Shell", group: "agents", href: "/shell" },
     { name: "About", group: "workflows", action: () => setWin("about") },
@@ -124,10 +133,15 @@ export default function LandingPage() {
         <a href="/shell" className="opacity-85 hover:opacity-100">Agents</a>
         <button onClick={() => setWin("catalogue")} className="opacity-85 hover:opacity-100">Catalogue</button>
         <span className="ml-auto flex items-center gap-4 text-[13px]">
-          <span aria-hidden title="Wi-Fi">⌁</span>
-          <span aria-hidden title="Battery">▭</span>
-          <span aria-hidden title="Spotlight">⌕</span>
-          <span aria-hidden title="Control Centre">⚙</span>
+          {([["wifi", "⌁", "Wi-Fi"], ["battery", "▭", "Battery"],
+             ["spotlight", "⌕", "Spotlight"], ["control", "⚙", "Control Centre"]] as const)
+            .map(([id, glyph, label]) => (
+              <button key={id} title={label} aria-label={label}
+                onClick={() => setPop(pop === id ? null : id)}
+                className={`rounded px-1.5 text-[17px] leading-none transition hover:bg-white/20 ${pop === id ? "bg-white/25" : ""}`}>
+                {glyph}
+              </button>
+            ))}
           <span>{clock}</span>
         </span>
       </header>
@@ -184,10 +198,16 @@ export default function LandingPage() {
                     or remove modules and watch the whole system change.
                   </p>
                 </div>
-                <button onClick={() => { setWin("settings"); setNoteOpen(false); }}
-                  className="h-fit shrink-0 rounded-full bg-white/15 px-3 py-1 text-xs">
-                  Open Settings
-                </button>
+                <span className="flex shrink-0 flex-col items-end gap-1">
+                  <button onClick={() => setNoteOpen(false)} aria-label="Dismiss notification"
+                    className="flex h-5 w-5 items-center justify-center rounded-full bg-white/15 text-[11px] hover:bg-white/30">
+                    ✕
+                  </button>
+                  <button onClick={() => { setWin("settings"); setNoteOpen(false); }}
+                    className="rounded-full bg-white/15 px-3 py-1 text-xs">
+                    Open Settings
+                  </button>
+                </span>
               </div>
             </Glass>
           </motion.aside>
@@ -210,22 +230,6 @@ export default function LandingPage() {
         </a>
       </div>
 
-      {/* Headline widget */}
-      {!win && (
-        <div className="absolute left-8 top-24 z-20 max-w-md">
-          <h1 className="text-4xl font-semibold leading-tight tracking-tight drop-shadow-lg">
-            Install only the SDLC you use.
-          </h1>
-          <p className="mt-3 text-[15px] leading-relaxed text-white/80 drop-shadow">
-            Agents, integrations and workflows as modules. Uninstall one
-            and it disappears from the whole app and stops loading.
-          </p>
-          <button onClick={() => setWin("settings")}
-            className="mt-5 rounded-full bg-[#0A84FF] px-5 py-2.5 text-sm font-medium shadow-lg shadow-[#0A84FF]/40">
-            Open Settings
-          </button>
-        </div>
-      )}
 
       {/* App windows */}
       <AnimatePresence>
@@ -243,6 +247,8 @@ export default function LandingPage() {
                   {win === "settings" && "SuperMon Settings"}
                   {win === "catalogue" && "Module Catalogue"}
                   {win === "about" && "About SuperMon"}
+                  {win === "agents" && "Agents"}
+                  {win === "activity" && "Activity"}
                 </span>
                 <span className="ml-auto text-xs text-white/50">
                   {installed.size}/{modules.length || 20} installed
@@ -332,6 +338,69 @@ export default function LandingPage() {
                 </div>
               )}
 
+
+              {win === "agents" && (
+                <div className="grid min-h-0 flex-1 md:grid-cols-[240px_1fr]">
+                  <aside className="overflow-auto border-r border-white/10 p-3">
+                    {modules.filter((m) => m.group === "agents").map((m) => (
+                      <div key={m.id} className="mb-1 flex items-center gap-2 rounded-lg px-2 py-2 text-[13px] hover:bg-white/10">
+                        <IconTile name={m.name} group={m.group} size={26} />
+                        <span className="flex-1 truncate">{m.name}</span>
+                        <span className={installed.has(m.id) ? "text-emerald-400" : "text-white/30"}>●</span>
+                      </div>
+                    ))}
+                  </aside>
+                  <div className="overflow-auto p-5">
+                    <h3 className="font-semibold">Run an agent</h3>
+                    <p className="mt-1 text-[13px] text-white/65">
+                      Executes through the switchboard — only installed
+                      agents respond.
+                    </p>
+                    <textarea value={agentPrompt} rows={3}
+                      onChange={(e) => setAgentPrompt(e.target.value)}
+                      placeholder="plan the sprint"
+                      className="mt-4 w-full rounded-xl border border-white/15 bg-white/10 p-3 text-sm outline-none" />
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      {modules.filter((m) => m.group === "agents" && installed.has(m.id)).map((m) => (
+                        <button key={m.id}
+                          className="rounded-full bg-[#0A84FF] px-3.5 py-1.5 text-xs font-medium"
+                          onClick={async () => {
+                            setAgentOut("Running " + m.name + "…");
+                            try {
+                              const r = await executeAgent(m.id, agentPrompt || "plan the sprint");
+                              setAgentOut(JSON.stringify(r, null, 2));
+                            } catch (e) { setAgentOut(String(e)); }
+                          }}>
+                          Run {m.name.replace(" Agent", "")}
+                        </button>
+                      ))}
+                    </div>
+                    {agentOut && (
+                      <pre className="mt-4 max-h-56 overflow-auto rounded-xl border border-white/10 bg-black/40 p-3 text-xs">{agentOut}</pre>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {win === "activity" && (
+                <div className="overflow-auto p-5">
+                  <h3 className="font-semibold">Live activity</h3>
+                  <div className="mt-4 space-y-2">
+                    {FEED.map((f, i) => (
+                      <div key={f} className={`flex items-center gap-3 rounded-xl border border-white/10 p-3 text-[13px] ${i === feedIdx ? "bg-[#0A84FF]/25" : "bg-white/[.04]"}`}>
+                        <EqBars />
+                        <span className="flex-1">{f}</span>
+                        <span className="text-xs text-white/50">{i === feedIdx ? "now" : "done"}</span>
+                      </div>
+                    ))}
+                  </div>
+                  <p className="mt-4 text-xs text-white/50">
+                    {installed.size} modules installed · feed is simulated,
+                    module state is real.
+                  </p>
+                </div>
+              )}
+
               {win === "about" && (
                 <div className="flex flex-1 flex-col items-center justify-center p-8 text-center">
                   <IconTile name="SuperMon" group="core" size={84} />
@@ -361,14 +430,82 @@ export default function LandingPage() {
         )}
       </AnimatePresence>
 
+
+      {/* Status-icon popovers */}
+      <AnimatePresence>
+        {pop && (
+          <motion.div initial={{ opacity: 0, y: -6, scale: .97 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -6, scale: .97 }} transition={spring}
+            className="absolute right-3 top-9 z-50 w-72">
+            <Glass className="p-4 text-[13px]">
+              {pop === "wifi" && (
+                <div>
+                  <p className="font-semibold">Wi-Fi</p>
+                  {[["SuperMon-5G", true], ["HomeNet", false], ["Office", false]].map(([n, on]) => (
+                    <p key={String(n)} className="mt-2 flex justify-between">
+                      <span>{n}</span><span>{on ? "✓ Connected" : ""}</span>
+                    </p>
+                  ))}
+                </div>
+              )}
+              {pop === "battery" && (
+                <div>
+                  <p className="font-semibold">Battery</p>
+                  <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-white/15">
+                    <div className="h-full w-[82%] rounded-full bg-emerald-400" />
+                  </div>
+                  <p className="mt-2 text-white/70">82% · Power source: Adapter</p>
+                </div>
+              )}
+              {pop === "spotlight" && (
+                <div>
+                  <input autoFocus value={spotQuery}
+                    onChange={(e) => setSpotQuery(e.target.value)}
+                    placeholder="Spotlight Search"
+                    className="w-full rounded-lg border border-white/15 bg-white/10 px-3 py-2 outline-none" />
+                  <ul className="mt-2 max-h-52 overflow-auto">
+                    {modules
+                      .filter((m) => installed.has(m.id) &&
+                        m.name.toLowerCase().includes(spotQuery.toLowerCase()))
+                      .map((m) => (
+                        <li key={m.id}>
+                          <button className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-[#0A84FF]"
+                            onClick={() => { setWin(m.group === "agents" ? "agents" : "settings"); setPop(null); }}>
+                            <IconTile name={m.name} group={m.group} size={22} />
+                            {m.name}
+                          </button>
+                        </li>
+                      ))}
+                  </ul>
+                </div>
+              )}
+              {pop === "control" && (
+                <div>
+                  <p className="font-semibold">Control Centre</p>
+                  <div className="mt-3 grid grid-cols-2 gap-2">
+                    {([["wifi", "Wi-Fi"], ["bluetooth", "Bluetooth"],
+                       ["focus", "Focus"], ["dark", "Dark Mode"]] as const).map(([k, label]) => (
+                      <button key={k}
+                        onClick={() => setCcToggles({ ...ccToggles, [k]: !ccToggles[k] })}
+                        className={`rounded-xl p-3 text-left transition ${ccToggles[k] ? "bg-[#0A84FF]" : "bg-white/10"}`}>
+                        <span className="block text-base">{ccToggles[k] ? "●" : "○"}</span>
+                        <span className="text-xs">{label}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </Glass>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       {/* Dock */}
       <div className="absolute bottom-3 left-1/2 z-40 -translate-x-1/2">
         <Glass className="flex items-end gap-2 rounded-[22px] px-2.5 py-2">
           {dock.map((d) => {
-            const active =
-              (d.name === "Settings" && win === "settings") ||
-              (d.name === "Catalogue" && win === "catalogue") ||
-              (d.name === "About" && win === "about");
+            const active = win !== null && d.name.toLowerCase() === win;
             const inner = (
               <>
                 <motion.span whileHover={{ scale: 1.25, y: -8 }} transition={spring} className="block">
