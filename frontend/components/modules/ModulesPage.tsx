@@ -1,0 +1,131 @@
+"use client";
+
+// Modules catalogue page — Phase 1 prototype.
+// Ships as a NEW route (frontend/app/modules/page.tsx re-exporting this),
+// so the current dashboard UI is completely untouched. Grouped cards,
+// search, install toggles, dependency/credential badges, presets —
+// the Vorssaint Settings pattern translated to SuperMon.
+
+import React, { useEffect, useMemo, useState } from "react";
+import { motion, AnimatePresence } from "framer-motion";
+import {
+  GROUP_LABELS,
+  PRESETS,
+  ModuleInfo,
+  fetchModules,
+  installModule,
+  installPreset,
+  uninstallModule,
+} from "@/lib/modules";
+
+const spring = { type: "spring", stiffness: 320, damping: 30 } as const;
+
+export default function ModulesPage() {
+  const [modules, setModules] = useState<ModuleInfo[]>([]);
+  const [query, setQuery] = useState("");
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    fetchModules().then(setModules).catch(() =>
+      setError("Backend unreachable — is SUPERMON_MODULES=1 set?"));
+  }, []);
+
+  const installedCount = modules.filter((m) => m.installed).length;
+  const visible = useMemo(
+    () => modules.filter((m) =>
+      (m.name + m.description).toLowerCase().includes(query.toLowerCase())),
+    [modules, query]);
+
+  async function toggle(m: ModuleInfo) {
+    if (m.core) return;
+    setBusy(m.id);
+    try {
+      setModules(m.installed ? await uninstallModule(m.id)
+                             : await installModule(m.id));
+    } catch {
+      setError(`Could not ${m.installed ? "uninstall" : "install"} ${m.name}`);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  return (
+    <main className="mx-auto max-w-5xl p-6">
+      <header className="mb-6 flex items-end justify-between">
+        <div>
+          <h1 className="text-2xl font-semibold">Modules</h1>
+          <p className="text-sm opacity-70">
+            Install only what you use. Uninstalled modules disappear from
+            the whole app and stop loading; settings are preserved.
+          </p>
+        </div>
+        <div className="text-sm tabular-nums">
+          {installedCount}/{modules.length} installed
+        </div>
+      </header>
+
+      <div className="mb-4 flex flex-wrap gap-2">
+        {PRESETS.map((p) => (
+          <button key={p.id}
+            className="rounded-full border px-3 py-1 text-sm"
+            onClick={async () => setModules(await installPreset(p.id))}>
+            {p.name}
+          </button>
+        ))}
+        <input value={query} onChange={(e) => setQuery(e.target.value)}
+          placeholder="Search modules…"
+          className="ml-auto rounded-lg border bg-transparent px-3 py-1 text-sm" />
+      </div>
+
+      {error && <p className="mb-4 text-sm text-red-500">{error}</p>}
+
+      {(Object.keys(GROUP_LABELS) as ModuleInfo["group"][]).map((group) => {
+        const inGroup = visible.filter((m) => m.group === group);
+        if (!inGroup.length) return null;
+        return (
+          <section key={group} className="mb-8">
+            <h2 className="mb-3 text-sm font-medium uppercase tracking-wide opacity-60">
+              {GROUP_LABELS[group]}
+            </h2>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <AnimatePresence>
+                {inGroup.map((m) => (
+                  <motion.article key={m.id} layout transition={spring}
+                    className="rounded-2xl border p-4 backdrop-blur">
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <h3 className="font-medium">{m.name}</h3>
+                        <p className="mt-1 text-sm opacity-70">{m.description}</p>
+                      </div>
+                      <button disabled={m.core || busy === m.id}
+                        onClick={() => toggle(m)}
+                        className="shrink-0 rounded-full border px-3 py-1 text-xs disabled:opacity-40">
+                        {m.core ? "Core" : m.installed ? "Uninstall" : "Install"}
+                      </button>
+                    </div>
+                    <div className="mt-3 flex flex-wrap gap-1 text-[11px] opacity-70">
+                      <span className="rounded border px-1.5 py-0.5">{m.maturity}</span>
+                      {m.cost_profile !== "none" &&
+                        <span className="rounded border px-1.5 py-0.5">{m.cost_profile}</span>}
+                      {m.credentials.map((c) => (
+                        <span key={c.key} className="rounded border px-1.5 py-0.5">
+                          {c.key} {c.configured ? "✓" : "— not set"}
+                        </span>
+                      ))}
+                      {m.missing_dependencies.length > 0 && (
+                        <span className="rounded border px-1.5 py-0.5">
+                          needs {m.missing_dependencies.join(", ")}
+                        </span>
+                      )}
+                    </div>
+                  </motion.article>
+                ))}
+              </AnimatePresence>
+            </div>
+          </section>
+        );
+      })}
+    </main>
+  );
+}
