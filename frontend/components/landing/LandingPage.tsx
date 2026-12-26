@@ -161,20 +161,18 @@ export default function LandingPage() {
       <div className="absolute left-1/2 top-0 z-50 -translate-x-1/2">
         <motion.button layout transition={spring}
           onClick={() => setIslandOpen((v) => !v)}
-          className="relative flex h-[32px] w-[230px] items-center justify-between rounded-b-[20px] bg-black px-3.5 text-[12px] text-white shadow-2xl"
+          className="relative flex h-[32px] w-[185px] items-center justify-between rounded-b-[12px] bg-black px-3 text-[12px] text-white"
           aria-label="Dynamic Island — agent activity">
           <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-[5px] bg-gradient-to-br from-pink-500 to-rose-600 text-white"><MusicIcon /></span>
-          {/* Camera lens — island is centred on the notch/camera, feed splits around it */}
-          <span aria-hidden className="absolute left-1/2 top-[9px] h-[9px] w-[9px] -translate-x-1/2 rounded-full bg-[#1a1d2e] ring-1 ring-white/10">
-            <span className="absolute left-[2px] top-[2px] h-[3px] w-[3px] rounded-full bg-[#3b4a7a]" />
+          {/* Camera housing: no screen pixels here — lens centre,
+              ambient light sensor left, indicator LED right */}
+          <span aria-hidden className="absolute left-1/2 top-1/2 flex -translate-x-1/2 -translate-y-1/2 items-center gap-[7px]">
+            <span className="h-[4px] w-[4px] rounded-full bg-white/[.07]" />
+            <span className="relative h-[10px] w-[10px] rounded-full bg-[#10131f] ring-1 ring-white/[.08]">
+              <span className="absolute left-[2.5px] top-[2.5px] h-[3px] w-[3px] rounded-full bg-[#2e4470]" />
+            </span>
+            <span className="h-[4px] w-[4px] rounded-full bg-white/[.07]" />
           </span>
-          <AnimatePresence mode="wait">
-            <motion.span key={feedIdx} initial={{ opacity: 0, y: 3 }}
-              animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -3 }}
-              className="mx-6 min-w-0 flex-1 truncate text-center">
-              {FEED[feedIdx]}
-            </motion.span>
-          </AnimatePresence>
           <EqBars />
         </motion.button>
         <AnimatePresence>
@@ -184,6 +182,7 @@ export default function LandingPage() {
               exit={{ opacity: 0, y: -8, scale: .97 }} transition={spring}
               className="mx-auto mt-2 w-80 rounded-[26px] bg-black p-4 text-[13px] shadow-2xl">
               <p className="font-semibold">Agent activity</p>
+              <p className="mt-1 text-white/85">{FEED[feedIdx]}</p>
               <p className="mt-1 text-white/70">
                 {installed.size} modules installed. Open Settings to install
                 or remove modules and watch this desktop change.
