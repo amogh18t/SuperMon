@@ -12,28 +12,53 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from app.modules import ModuleError, get_registry, get_switchboard
+from app.modules.credentials import CredentialError, get_credential_store
 
 router = APIRouter()
 registry = get_registry()
 switchboard = get_switchboard()
-
-
-def _configured_credentials() -> set[str]:
-    keys = {"GEMINI_API_KEY", "GITHUB_TOKEN", "NOTION_API_KEY", "SLACK_BOT_TOKEN",
-            "WHATSAPP_API_KEY", "DATABASE_URL", "REDIS_URL",
-            "WEBEX_ACCESS_TOKEN", "TLDV_API_KEY"}
-    return {k for k in keys if os.environ.get(k)}
+credentials = get_credential_store()
 
 
 def _view():
-    return {"modules": registry.catalogue_view(_configured_credentials()),
+    return {"modules": registry.catalogue_view(credentials.configured_keys()),
             "installed_count": len(registry.installed()),
-            "runtime": switchboard.status()}
+            "runtime": switchboard.status(),
+            "credential_warnings": credentials.warnings(registry),
+            "credentials_missing": credentials.missing_for_installed(registry)}
 
 
 @router.get("")
 def list_modules():
     return _view()
+
+
+@router.get("/credentials")
+def credential_status():
+    """Write-only: status and source only, never values."""
+    return {"credentials": credentials.status(registry),
+            "warnings": credentials.warnings(registry),
+            "missing": credentials.missing_for_installed(registry)}
+
+
+class CredentialBody(BaseModel):
+    value: str
+
+
+@router.put("/credentials/{key}")
+def set_credential(key: str, body: CredentialBody):
+    try:
+        credentials.set(key, body.value)
+    except CredentialError as e:
+        raise HTTPException(400, str(e))
+    return {"key": key, "configured": True, "source": credentials.source(key)}
+
+
+@router.delete("/credentials/{key}")
+def delete_credential(key: str):
+    removed = credentials.delete(key)
+    return {"key": key, "removed_from_store": removed,
+            "still_configured_via_env": credentials.source(key) == "env"}
 
 
 @router.get("/runtime")

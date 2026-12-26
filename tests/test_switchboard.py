@@ -20,8 +20,8 @@ class FakeAgent:
     async def cleanup(self):
         self.cleaned = True
 
-    async def process_task(self, task):
-        return {"echo": task["prompt"]}
+    async def create_epics(self, project_id, requirements):
+        return [{"project_id": project_id, "title": requirements[0]["title"]}]
 
 
 class FakeMCP:
@@ -101,7 +101,8 @@ def test_execute_agent_via_switchboard(tmp_path):
     registry, board, _ = make(tmp_path)
     registry.install("agent.planning")
     out = asyncio.run(board.execute_agent("agent.planning", "plan sprint"))
-    assert out["result"] == {"echo": "plan sprint"}
+    assert out["method"] == "create_epics"
+    assert out["result"] == [{"project_id": 1, "title": "plan sprint"}]
 
 
 def test_execute_uninstalled_agent_rejected(tmp_path):

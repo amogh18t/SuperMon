@@ -12,9 +12,13 @@ import {
   GROUP_LABELS,
   PRESETS,
   ModuleInfo,
+  CredentialStatus,
+  deleteCredential,
+  fetchCredentials,
   fetchModules,
   fetchRuntime,
   installModule,
+  setCredential,
   installPreset,
   uninstallModule,
 } from "@/lib/modules";
@@ -27,11 +31,21 @@ export default function ModulesPage() {
   const [query, setQuery] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [warnings, setWarnings] = useState<CredentialStatus[]>([]);
+  const [missing, setMissing] = useState<CredentialStatus[]>([]);
+  const [credInputs, setCredInputs] = useState<Record<string, string>>({});
+
+  function refreshCredentials() {
+    fetchCredentials()
+      .then((c) => { setWarnings(c.warnings); setMissing(c.missing); })
+      .catch(() => {});
+  }
 
   useEffect(() => {
     fetchModules().then(setModules).catch(() =>
       setError("Backend unreachable — is SUPERMON_MODULES=1 set?"));
     fetchRuntime().then((r) => setRunning(new Set(r.running))).catch(() => {});
+    refreshCredentials();
   }, []);
 
   const installedCount = modules.filter((m) => m.installed).length;
@@ -46,6 +60,7 @@ export default function ModulesPage() {
     try {
       setModules(m.installed ? await uninstallModule(m.id)
                              : await installModule(m.id));
+      refreshCredentials();
     } catch {
       setError(`Could not ${m.installed ? "uninstall" : "install"} ${m.name}`);
     } finally {
@@ -82,6 +97,58 @@ export default function ModulesPage() {
       </div>
 
       {error && <p className="mb-4 text-sm text-red-500">{error}</p>}
+
+      {warnings.length > 0 && (
+        <div className="mb-4 rounded-lg border border-amber-500/50 p-3 text-sm">
+          <p className="font-medium">Unused credential grants</p>
+          <p className="opacity-70">
+            Configured, but no installed module needs them. Revoke to
+            shrink the trust surface.
+          </p>
+          {warnings.map((w) => (
+            <div key={w.key} className="mt-1 flex items-center gap-2">
+              <code>{w.key}</code>
+              <span className="opacity-60">via {w.source}</span>
+              {w.source === "store" && (
+                <button className="rounded border px-2 py-0.5"
+                  onClick={async () => {
+                    await deleteCredential(w.key);
+                    refreshCredentials();
+                    setModules(await fetchModules());
+                  }}>
+                  Revoke
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {missing.length > 0 && (
+        <div className="mb-4 rounded-lg border p-3 text-sm">
+          <p className="font-medium">Credentials needed by installed modules</p>
+          {missing.map((m) => (
+            <div key={m.key} className="mt-2 flex items-center gap-2">
+              <code>{m.key}</code>
+              <input type="password" autoComplete="off"
+                value={credInputs[m.key] ?? ""}
+                onChange={(e) =>
+                  setCredInputs({ ...credInputs, [m.key]: e.target.value })}
+                placeholder="paste value (write-only)"
+                className="rounded border bg-transparent px-2 py-1" />
+              <button className="rounded border px-2 py-1"
+                onClick={async () => {
+                  await setCredential(m.key, credInputs[m.key] ?? "");
+                  setCredInputs({ ...credInputs, [m.key]: "" });
+                  refreshCredentials();
+                  setModules(await fetchModules());
+                }}>
+                Save
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
 
       {(Object.keys(GROUP_LABELS) as ModuleInfo["group"][]).map((group) => {
         const inGroup = visible.filter((m) => m.group === group);

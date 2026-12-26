@@ -78,3 +78,34 @@ export async function uninstallModule(id: string): Promise<ModuleInfo[]> {
 export async function installPreset(preset: string): Promise<ModuleInfo[]> {
   return (await call(`/presets/${preset}/install`, { method: "POST" })).modules;
 }
+
+export interface CredentialStatus {
+  key: string;
+  configured: boolean;
+  source: "env" | "store" | null;
+  owners: string[];
+  installed_owners: string[];
+  unused_grant: boolean;
+  needed_by_installed: boolean;
+}
+
+export async function fetchCredentials(): Promise<{
+  credentials: CredentialStatus[];
+  warnings: CredentialStatus[];
+  missing: CredentialStatus[];
+}> {
+  return call("/credentials");
+}
+
+/** Write-only: value goes in, only status comes back. */
+export async function setCredential(key: string, value: string) {
+  return call(`/credentials/${key}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ value }),
+  });
+}
+
+export async function deleteCredential(key: string) {
+  return call(`/credentials/${key}`, { method: "DELETE" });
+}

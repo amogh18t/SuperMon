@@ -462,4 +462,4 @@ frontend/out/
 mcp_servers/*/logs/
 uploads/
 backups/
- 
+ data/credentials.json
